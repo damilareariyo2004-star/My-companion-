@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { formatExactTime, parseCaptureOffline, splitRambleOffline } from './captureParser';
+
+const BASE_NOW = new Date(2026, 10, 24, 12, 30, 0, 0).getTime(); // Nov 24, 2026 12:30 PM
+
+test('parses "remind me in 1 hour to finish my design" accurately', () => {
+  const parsed = parseCaptureOffline('remind me in 1 hour to finish my design', BASE_NOW);
+  assert.equal(parsed.title, 'Finish my design');
+  assert.equal(parsed.dueAtMs, BASE_NOW + 60 * 60_000);
+  assert.equal(parsed.confidence, 'high');
+  assert.equal(parsed.source, 'rule');
+  assert.equal(parsed.scope, 'today');
+  assert.equal(parsed.itemType, 'one_off');
+});
+
+test('parses "tomorrow at 7am take blood pressure pill" accurately', () => {
+  const parsed = parseCaptureOffline('tomorrow at 7am take blood pressure pill', BASE_NOW);
+  const expected = new Date(2026, 10, 25, 7, 0, 0, 0).getTime();
+  assert.equal(parsed.dueAtMs, expected);
+  assert.equal(parsed.title, 'Take blood pressure pill');
+  assert.equal(parsed.confidence, 'high');
+});
+
+test('parses "in 25 mins call plumber" and "in half an hour check oven"', () => {
+  const p1 = parseCaptureOffline('in 25 mins call plumber', BASE_NOW);
+  assert.equal(p1.dueAtMs, BASE_NOW + 25 * 60_000);
+  assert.equal(p1.title, 'Call plumber');
+
+  const p2 = parseCaptureOffline('in half an hour check oven', BASE_NOW);
+  assert.equal(p2.dueAtMs, BASE_NOW + 30 * 60_000);
+  assert.equal(p2.title, 'Check oven');
+});
+
+test('flags vital tasks and complex sentences for Gemini refinement', () => {
+  const complex = parseCaptureOffline('vital remind me two hours before my flight tomorrow if traffic is bad', BASE_NOW);
+  assert.equal(complex.isVital, true);
+  assert.equal(complex.confidence, 'low');
+});
+
+test('detects counted items like "reach out to 2 people this week"', () => {
+  const parsed = parseCaptureOffline('reach out to 2 people this week', BASE_NOW);
+  assert.equal(parsed.scope, 'week');
+  assert.equal(parsed.itemType, 'counted');
+  assert.equal(parsed.targetCount, 2);
+});
+
+test('detects plan-ahead monthly items with notes and lead days', () => {
+  const parsed = parseCaptureOffline('give my pastor 5,000 naira monthly', BASE_NOW);
+  assert.equal(parsed.scope, 'month');
+  assert.equal(parsed.itemType, 'plan_ahead');
+  assert.equal(parsed.recurrence, 'monthly');
+  assert.equal(parsed.leadDaysBefore, 5);
+  assert.equal(parsed.reminderMode, 'daily_until_done');
+  assert.ok(parsed.notes?.includes('5,000 naira'));
+});
+
+test('splits multi-item voice rambles across Today, Week, Month, and Brain Dump for unclear notes', () => {
+  const items = splitRambleOffline(
+    'Call dentist today at 4pm; reach out to 2 people this week; give my pastor 5,000 naira monthly; buy new sketchbook',
+    BASE_NOW
+  );
+  assert.equal(items.length, 4);
+  assert.equal(items[0].destination, 'today');
+  assert.equal(items[0].todayMode, 'before_time');
+  assert.equal(items[0].itemType, 'one_off');
+  assert.equal(items[1].destination, 'week');
+  assert.equal(items[1].itemType, 'counted');
+  assert.equal(items[1].targetCount, 2);
+  assert.equal(items[2].destination, 'month');
+  assert.equal(items[2].itemType, 'plan_ahead');
+  assert.equal(items[2].recurrence, 'monthly');
+  assert.deepEqual(items[2].leadTimesDays, [5, 2, 0]);
+  assert.equal(items[3].destination, 'brain_dump');
+  assert.equal(items[3].brainDumpCategory, 'unsorted');
+});
+
+test('parses "before 3 PM" deadline with custom frequency and "anytime today"', () => {
+  const beforeItem = parseCaptureOffline('finish my design before 3 PM every 15 min', BASE_NOW);
+  assert.equal(beforeItem.scope, 'today');
+  assert.equal(beforeItem.todayMode, 'before_time');
+  assert.equal(beforeItem.repeatFrequencyMinutes, 15);
+  assert.equal(beforeItem.title, 'Finish my design');
+  assert.equal(beforeItem.dueAtMs, new Date(2026, 10, 24, 15, 0, 0, 0).getTime());
+
+  const anytimeItem = parseCaptureOffline('tidy workspace today', BASE_NOW);
+  assert.equal(anytimeItem.scope, 'today');
+  assert.equal(anytimeItem.todayMode, 'anytime');
+});
+
+test('formats exact time labels for today and tomorrow', () => {
+  const todayLabel = formatExactTime(BASE_NOW + 3_600_000, BASE_NOW);
+  assert.ok(todayLabel.startsWith('Today · '));
+
+  const tomorrowLabel = formatExactTime(new Date(2026, 10, 25, 7, 0, 0, 0).getTime(), BASE_NOW);
+  assert.ok(tomorrowLabel.startsWith('Tomorrow · '));
+});

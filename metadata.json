@@ -1,0 +1,6 @@
+{
+  "name": "Companion",
+  "description": "Offline-first installable daily companion for voice capture, smart timed reminders, escalating daily routines, and morning briefings.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

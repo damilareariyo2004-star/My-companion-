@@ -1,0 +1,622 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user preferences including morning briefing schedule and push notification opt-in.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Firebase Auth user UID."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Verified user email."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User display name."
+        },
+        "morningBriefingTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "maxLength": 5,
+          "description": "Daily morning briefing time in 24h HH:MM format."
+        },
+        "pushEnabled": {
+          "type": "boolean",
+          "description": "Whether background push alerts are enabled."
+        },
+        "snoozeUsageJson": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Serialized JSON map of snooze duration frequencies for smart defaults."
+        },
+        "morningBriefingEnabled": {
+          "type": "boolean",
+          "description": "Whether morning briefing notifications are active."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether app sound effects are enabled."
+        },
+        "soundVolume": {
+          "type": "number",
+          "description": "Audio feedback volume from 0 to 1."
+        },
+        "vibrationEnabled": {
+          "type": "boolean",
+          "description": "Whether haptic vibration is enabled."
+        },
+        "sundayRestEnabled": {
+          "type": "boolean",
+          "description": "Whether Sunday Rest & Reset mode is enabled."
+        },
+        "planTomorrowEnabled": {
+          "type": "boolean",
+          "description": "Whether daily Plan tomorrow evening alert is enabled."
+        },
+        "planTomorrowTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "maxLength": 5,
+          "description": "Daily evening Plan tomorrow reminder time in HH:MM format."
+        },
+        "sundayResetReminderEnabled": {
+          "type": "boolean",
+          "description": "Whether Sunday 6:00 PM weekly reset reminder is enabled."
+        },
+        "monthGoalsReminderEnabled": {
+          "type": "boolean",
+          "description": "Whether 1st-of-month 8:00 AM goal setting reminder is enabled."
+        },
+        "alarmStyleEnabled": {
+          "type": "boolean",
+          "description": "Whether strong alarm-style alerts for vital tasks are enabled."
+        },
+        "aiAllowGratitude": {
+          "type": "boolean",
+          "description": "Whether the user explicitly opted in to allow gratitude reflections to be read by AI."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "morningBriefingTime", "pushEnabled", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "A captured task or timed reminder created by voice or text.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Unique reminder ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner UID."
+        },
+        "rawText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Original spoken or typed capture text."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Extracted concise task or reminder title."
+        },
+        "dueAtMs": {
+          "type": "integer",
+          "description": "Target epoch timestamp in milliseconds."
+        },
+        "dueAtIso": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Target ISO timestamp string."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "done", "missed"],
+          "maxLength": 16,
+          "description": "Current completion status."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["rule", "gemini", "manual"],
+          "maxLength": 16,
+          "description": "Parser source used to interpret the capture."
+        },
+        "isVital": {
+          "type": "boolean",
+          "description": "Whether to prioritize in the daily morning briefing and alarm alerts."
+        },
+        "snoozeCount": {
+          "type": "integer",
+          "description": "Number of times this reminder has been snoozed."
+        },
+        "snoozedUntilMs": {
+          "type": "integer",
+          "description": "Epoch ms until which this reminder is snoozed."
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Optional hex color accent."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["today", "week", "month"],
+          "maxLength": 16,
+          "description": "Planner scope separation (Today, This week, This month)."
+        },
+        "todayMode": {
+          "type": "string",
+          "enum": ["anytime", "before_time"],
+          "maxLength": 16,
+          "description": "Whether a Today item is anytime before midnight or before a specific deadline time."
+        },
+        "repeatFrequencyMinutes": {
+          "type": "integer",
+          "description": "Custom reminder frequency in minutes for before-time Today tasks."
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["one_off", "repeating", "counted", "plan_ahead"],
+          "maxLength": 16,
+          "description": "Task execution behavior."
+        },
+        "targetCount": {
+          "type": "integer",
+          "description": "Goal count for counted tasks (e.g. reach out to 2 people)."
+        },
+        "currentCount": {
+          "type": "integer",
+          "description": "Completed progress count for counted tasks."
+        },
+        "leadDaysBefore": {
+          "type": "integer",
+          "description": "Advance notice days for plan-ahead tasks."
+        },
+        "leadTimesDays": {
+          "type": "array",
+          "description": "Custom advance lead-day offsets (up to 7 integers) for plan-ahead items."
+        },
+        "reminderMode": {
+          "type": "string",
+          "enum": ["once", "daily_until_done", "keep_nudging"],
+          "maxLength": 24,
+          "description": "Notification cadence preference."
+        },
+        "recurrence": {
+          "type": "string",
+          "enum": ["none", "daily", "weekly", "monthly"],
+          "maxLength": 16,
+          "description": "Auto-reset recurrence cadence."
+        },
+        "dueWindowEndMs": {
+          "type": "integer",
+          "description": "Epoch ms when the due window closes (midnight, Sunday night, or month-end)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional amount or context note."
+        },
+        "isBrainDumpTop3": {
+          "type": "boolean",
+          "description": "Marks linked Brain Dump Top 3 items so they stay out of Today timeline cards."
+        },
+        "lastResetPeriodKey": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Date/week/month period key for repeating resets."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "rawText", "title", "dueAtMs", "dueAtIso", "status", "source", "isVital", "createdAt", "updatedAt"]
+    },
+    "Routine": {
+      "title": "Routine",
+      "description": "A fixed daily routine with escalating repeat reminders.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Unique routine ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Routine action title."
+        },
+        "timeOfDay": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "maxLength": 5,
+          "description": "Scheduled daily time in 24h HH:MM format."
+        },
+        "repeatIntervalMinutes": {
+          "type": "integer",
+          "description": "Minutes between repeat check-ins when Not yet is chosen."
+        },
+        "defaultSnoozeMinutes": {
+          "type": "integer",
+          "description": "Default snooze length in minutes for this routine."
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Distinct hex color assigned to this routine."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the routine is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "title", "timeOfDay", "repeatIntervalMinutes", "active", "createdAt", "updatedAt"]
+    },
+    "RoutineLog": {
+      "title": "RoutineLog",
+      "description": "Daily completion, skip, or missed check-in record for a fixed routine.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Unique routine log ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner UID."
+        },
+        "routineId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Referenced routine ID."
+        },
+        "routineTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Snapshot of routine title for history log."
+        },
+        "dateKey": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10,
+          "description": "Local calendar date YYYY-MM-DD."
+        },
+        "scheduledTime": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "maxLength": 5,
+          "description": "Scheduled HH:MM."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["done", "missed", "pending", "snoozed", "skipped"],
+          "maxLength": 16,
+          "description": "Outcome of the check-in."
+        },
+        "attempts": {
+          "type": "integer",
+          "description": "Number of reminder check-in prompts before resolution."
+        },
+        "snoozeCount": {
+          "type": "integer",
+          "description": "Number of snoozes used for this check-in."
+        },
+        "snoozedUntilMs": {
+          "type": "integer",
+          "description": "Epoch ms until which this routine check-in is snoozed."
+        },
+        "caughtUp": {
+          "type": "boolean",
+          "description": "Whether completed after being marked missed."
+        },
+        "respondedAtMs": {
+          "type": "integer",
+          "description": "Epoch ms of last response."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "routineId", "routineTitle", "dateKey", "scheduledTime", "status", "attempts", "respondedAtMs", "createdAt", "updatedAt"]
+    },
+    "PushSubscriptionRecord": {
+      "title": "PushSubscriptionRecord",
+      "description": "Device push notification endpoint or FCM token for background alerts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Subscription ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner UID."
+        },
+        "endpoint": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Web Push endpoint URL if registered."
+        },
+        "fcmToken": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Firebase Cloud Messaging token if registered."
+        },
+        "platform": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Device platform descriptor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "endpoint", "fcmToken", "platform", "createdAt", "updatedAt"]
+    },
+    "PlannerItem": {
+      "title": "PlannerItem",
+      "description": "A quick win, month goal, week goal, or brain dump card item.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Unique planner item ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner UID."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["quick_win", "month_goal", "week_goal", "brain_dump"],
+          "maxLength": 20,
+          "description": "Type of planner item."
+        },
+        "scopeKey": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Date, week, or month scope key (YYYY-MM-DD or YYYY-MM)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["unsorted", "top_priority", "contact", "schedule", "learn", "create", "top3", "quick", "self_care"],
+          "maxLength": 24,
+          "description": "Brain dump category card key."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Planner item title."
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Completion state."
+        },
+        "isPriority": {
+          "type": "boolean",
+          "description": "Star priority flag on Brain Dump items."
+        },
+        "snoozedUntilMs": {
+          "type": "integer",
+          "description": "Epoch ms until which a Brain Dump item is snoozed."
+        },
+        "emoji": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Goal emoji badge."
+        },
+        "progress": {
+          "type": "integer",
+          "description": "Goal progress percentage from 0 to 100."
+        },
+        "linkedReminderId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional linked ReminderItem ID for Top 3 Vital or scheduled items."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "kind", "scopeKey", "title", "done", "createdAt", "updatedAt"]
+    },
+    "PlannerEntry": {
+      "title": "PlannerEntry",
+      "description": "Daily mood, weekly gratitude reflection, word of the week, Sunday reset checklist, month-end review, or 30-day routine challenge record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Unique planner entry ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner UID."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["mood", "reflection", "challenge", "week_word", "week_reset", "month_review"],
+          "maxLength": 20,
+          "description": "Entry category."
+        },
+        "scopeKey": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Date, week, month, or challenge start date key."
+        },
+        "moodValue": {
+          "type": "string",
+          "enum": ["very_happy", "happy", "okay", "low", "sad"],
+          "maxLength": 16,
+          "description": "Selected daily mood face."
+        },
+        "textValue": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Reflection, word of the week, or month-end review text."
+        },
+        "habitTitle": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "30-day challenge habit title."
+        },
+        "whyItMatters": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "30-day challenge personal reason."
+        },
+        "completedDays": {
+          "type": "array",
+          "description": "Up to 30 YYYY-MM-DD completed challenge date keys."
+        },
+        "checkedIds": {
+          "type": "array",
+          "description": "Checked checklist item IDs for Sunday reset."
+        },
+        "completedChoice": {
+          "type": "string",
+          "enum": ["yes", "mostly"],
+          "maxLength": 16,
+          "description": "Day 30 completion reflection response."
+        },
+        "tryNextChoice": {
+          "type": "string",
+          "enum": ["yes", "new"],
+          "maxLength": 16,
+          "description": "Day 30 next-month continuation choice."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "kind", "scopeKey", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile and morning briefing preferences for a user."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "Private timed reminders and tasks captured by the user."
+    },
+    "/users/{userId}/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/Routine" },
+      "description": "Fixed daily routines configured by the user."
+    },
+    "/users/{userId}/routineLogs/{logId}": {
+      "schema": { "$ref": "#/entities/RoutineLog" },
+      "description": "Daily done/missed/snoozed check-in history for routines."
+    },
+    "/users/{userId}/pushSubscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/PushSubscriptionRecord" },
+      "description": "Registered FCM/Web Push device tokens for the user."
+    },
+    "/users/{userId}/plannerItems/{itemId}": {
+      "schema": { "$ref": "#/entities/PlannerItem" },
+      "description": "Quick wins, month goals, week goals, and brain dump cards."
+    },
+    "/users/{userId}/plannerEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/PlannerEntry" },
+      "description": "Daily mood, weekly gratitude reflection, and 30-day challenge data."
+    }
+  }
+}

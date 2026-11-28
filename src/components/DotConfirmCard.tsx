@@ -1,0 +1,652 @@
+import React, { useState } from 'react';
+import { Check, Pencil, Sparkles, X } from 'lucide-react';
+import type {
+  BrainDumpCategory,
+  DotCandidateItem,
+  DotDestination,
+  ItemType,
+  RecurrenceCycle,
+  ReminderMode,
+  TodayMode,
+} from '../types/companion';
+import { BRAIN_DUMP_CARDS, formatClockTime } from '../utils/routineEngine';
+import { formatExactTime } from '../utils/captureParser';
+import { MascotAvatar } from './CompanionMascot';
+
+interface DotConfirmCardProps {
+  items: DotCandidateItem[];
+  source: 'gemini' | 'rule';
+  isBusy?: boolean;
+  onToggleSelect: (tempId: string) => void;
+  onUpdateItem: (tempId: string, patch: Partial<DotCandidateItem>) => void;
+  onSaveSelected: () => void;
+  onDiscard: () => void;
+}
+
+const DESTINATION_LABELS: Record<DotDestination, string> = {
+  today: 'Today',
+  week: 'This week',
+  month: 'This month',
+  brain_dump: 'Brain Dump',
+};
+
+const TYPE_LABELS: Record<ItemType, string> = {
+  one_off: 'One-off',
+  repeating: 'Repeating',
+  counted: 'Counted',
+  plan_ahead: 'Plan-ahead',
+};
+
+const MODE_LABELS: Record<ReminderMode, string> = {
+  once: 'Remind once',
+  daily_until_done: 'Daily until done',
+  keep_nudging: 'Keep nudging',
+};
+
+const FREQ_PRESETS = [
+  { minutes: 15, label: 'Every 15 min' },
+  { minutes: 30, label: 'Every 30 min' },
+  { minutes: 60, label: 'Every 1 hour' },
+];
+
+const LEAD_DAY_PRESETS = [
+  { day: 7, label: '7d before' },
+  { day: 5, label: '5d before' },
+  { day: 2, label: '2d before' },
+  { day: 1, label: '1d before' },
+  { day: 0, label: 'Due day' },
+];
+
+function formatLeadList(item: DotCandidateItem): string {
+  const list =
+    Array.isArray(item.leadTimesDays) && item.leadTimesDays.length > 0
+      ? item.leadTimesDays
+      : [item.leadDaysBefore ?? 5, 2, 0];
+  return Array.from(new Set(list))
+    .sort((a, b) => b - a)
+    .map((d) => (d === 0 ? 'due day' : `${d}d`))
+    .join(', ');
+}
+
+function toDateTimeLocalValue(ms: number): string {
+  const dt = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(
+    dt.getHours()
+  )}:${pad(dt.getMinutes())}`;
+}
+
+export function DotConfirmCard({
+  items,
+  source,
+  isBusy = false,
+  onToggleSelect,
+  onUpdateItem,
+  onSaveSelected,
+  onDiscard,
+}: DotConfirmCardProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [customLeadInput, setCustomLeadInput] = useState<string>('');
+  const selectedCount = items.filter((it) => it.selected).length;
+
+  if (items.length === 0) return null;
+
+  return (
+    <section
+      data-testid="dot-confirm-card"
+      className="chunky-card border-[#93C5FD] bg-white p-4 sm:p-5 space-y-3.5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <MascotAvatar mood="idle" tone="blue-on-white" className="w-11 h-11" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8]">
+                Dot Plan Review
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[11px] font-extrabold text-[#1D4ED8]">
+                <Sparkles className="w-3 h-3" />
+                {source === 'gemini' ? 'Dot AI' : 'Offline smart split'}
+              </span>
+            </div>
+            <p className="text-sm font-extrabold text-[#172554] mt-0.5">
+              {items.length > 1
+                ? `Split into ${items.length} items — tap Save or Change before adding`
+                : 'Check where Dot put this — tap Save or Change'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onDiscard}
+          aria-label="Discard draft"
+          className="w-11 h-11 rounded-full border-2 border-[#DCE6F8] text-[#475569] hover:text-[#1D4ED8] flex items-center justify-center shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="space-y-2.5">
+        {items.map((item) => {
+          const isEditing = editingId === item.tempId;
+          const todayMode: TodayMode =
+            item.todayMode ?? (item.destination === 'today' ? 'anytime' : 'anytime');
+          const effLeads =
+            Array.isArray(item.leadTimesDays) && item.leadTimesDays.length > 0
+              ? item.leadTimesDays
+              : [item.leadDaysBefore ?? 5, 2, 0];
+
+          return (
+            <div
+              key={item.tempId}
+              className={`rounded-2xl border-2 p-3 transition-colors ${
+                item.selected
+                  ? 'border-[#93C5FD] bg-[#F8FAFF]'
+                  : 'border-[#E2E8F0] bg-[#F8FAFC] opacity-65'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleSelect(item.tempId)}
+                      aria-label={`Select ${item.title}`}
+                      className={`mt-0.5 w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        item.selected
+                          ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                          : 'bg-white border-[#93C5FD] text-transparent'
+                      }`}
+                    >
+                      <Check className="w-4 h-4" />
+                    </button>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-extrabold text-[#172554] break-words">
+                      {item.title}
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-lg bg-[#DBEAFE] px-2 py-0.5 text-[11px] font-black text-[#1D4ED8]">
+                        {DESTINATION_LABELS[item.destination]}
+                        {item.destination === 'brain_dump' && item.brainDumpCategory
+                          ? ` · ${
+                              BRAIN_DUMP_CARDS.find((c) => c.id === item.brainDumpCategory)
+                                ?.shortLabel ?? 'Unsorted'
+                            }`
+                          : ''}
+                      </span>
+                      <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-extrabold text-[#334155]">
+                        {TYPE_LABELS[item.itemType]}
+                        {item.itemType === 'counted' && item.targetCount
+                          ? ` (0/${item.targetCount})`
+                          : ''}
+                        {item.itemType === 'plan_ahead' ? ` (${formatLeadList(item)})` : ''}
+                        {item.itemType === 'repeating' && item.recurrence !== 'none'
+                          ? ` (${item.recurrence})`
+                          : ''}
+                      </span>
+
+                      {item.destination === 'today' && todayMode === 'before_time' && (
+                        <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
+                          Before {formatClockTime(item.dueAtMs)} · every{' '}
+                          {item.repeatFrequencyMinutes ?? 30} min
+                        </span>
+                      )}
+
+                      {item.destination === 'today' && todayMode === 'anytime' && (
+                        <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-bold text-[#475569]">
+                          Anytime today · nudges 8a, 2p, 7p
+                        </span>
+                      )}
+
+                      {item.destination !== 'brain_dump' && item.destination !== 'today' && (
+                        <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-bold text-[#475569]">
+                          {MODE_LABELS[item.reminderMode]} · {formatExactTime(item.dueAtMs)}
+                        </span>
+                      )}
+
+                      {item.isVital && (
+                        <span className="rounded-lg bg-[#FFEDD5] px-2 py-0.5 text-[11px] font-black text-[#C2410C]">
+                          Vital
+                        </span>
+                      )}
+                    </div>
+                    {item.notes && (
+                      <p className="mt-1 text-xs font-bold text-[#1D4ED8]">{item.notes}</p>
+                    )}
+                    {item.explanation && (
+                      <p className="mt-1 text-[11px] font-semibold text-[#64748B]">
+                        {item.explanation}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setEditingId(isEditing ? null : item.tempId)}
+                  className="shrink-0 min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] bg-white text-xs font-black text-[#1D4ED8] inline-flex items-center gap-1 hover:bg-[#EFF6FF]"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  {isEditing ? 'Hide' : 'Change'}
+                </button>
+              </div>
+
+              {isEditing && (
+                <div className="mt-3 pt-3 border-t border-[#DCE6F8] space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                      Title
+                    </label>
+                    <input
+                      type="text"
+                      value={item.title}
+                      maxLength={200}
+                      onChange={(e) => onUpdateItem(item.tempId, { title: e.target.value })}
+                      className="w-full rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-sm font-bold text-[#172554] outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+
+                  <div>
+                    <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                      Destination
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {(['today', 'week', 'month', 'brain_dump'] as DotDestination[]).map(
+                        (dest) => (
+                          <button
+                            key={dest}
+                            type="button"
+                            onClick={() =>
+                              onUpdateItem(item.tempId, {
+                                destination: dest,
+                                brainDumpCategory:
+                                  dest === 'brain_dump'
+                                    ? item.brainDumpCategory ?? 'unsorted'
+                                    : undefined,
+                                todayMode:
+                                  dest === 'today' ? item.todayMode ?? 'anytime' : undefined,
+                              })
+                            }
+                            className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold ${
+                              item.destination === dest
+                                ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                                : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                            }`}
+                          >
+                            {DESTINATION_LABELS[dest]}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+
+                  {item.destination === 'brain_dump' && (
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                        Brain Dump Category
+                      </label>
+                      <select
+                        value={item.brainDumpCategory ?? 'unsorted'}
+                        onChange={(e) =>
+                          onUpdateItem(item.tempId, {
+                            brainDumpCategory: e.target.value as BrainDumpCategory,
+                          })
+                        }
+                        className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                      >
+                        <option value="unsorted">Unsorted</option>
+                        {BRAIN_DUMP_CARDS.map((card) => (
+                          <option key={card.id} value={card.id}>
+                            {card.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {item.destination === 'today' && (
+                    <div className="space-y-2.5">
+                      <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B]">
+                        Today mode
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          data-testid={`dot-today-mode-anytime-${item.tempId}`}
+                          onClick={() =>
+                            onUpdateItem(item.tempId, {
+                              todayMode: 'anytime',
+                              reminderMode: 'daily_until_done',
+                            })
+                          }
+                          className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold px-3 ${
+                            todayMode === 'anytime'
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                          }`}
+                        >
+                          Anytime today
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`dot-today-mode-before-${item.tempId}`}
+                          onClick={() =>
+                            onUpdateItem(item.tempId, {
+                              todayMode: 'before_time',
+                              repeatFrequencyMinutes: item.repeatFrequencyMinutes ?? 30,
+                              reminderMode: 'keep_nudging',
+                            })
+                          }
+                          className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold px-3 ${
+                            todayMode === 'before_time'
+                              ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                              : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                          }`}
+                        >
+                          Before a time
+                        </button>
+                      </div>
+
+                      {todayMode === 'anytime' ? (
+                        <p className="rounded-xl bg-[#EFF6FF] border border-[#DCE6F8] px-3 py-2 text-[11px] font-bold text-[#1E3A8A]">
+                          No clock time · Gently nudges at 8 AM, 2 PM, and 7 PM until Done. Never
+                          marks overdue before midnight.
+                        </p>
+                      ) : (
+                        <div className="space-y-2 rounded-xl bg-white border-2 border-[#DCE6F8] p-3">
+                          <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B]">
+                            Reminder frequency until deadline
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {FREQ_PRESETS.map((preset) => {
+                              const active = (item.repeatFrequencyMinutes ?? 30) === preset.minutes;
+                              return (
+                                <button
+                                  key={preset.minutes}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateItem(item.tempId, {
+                                      repeatFrequencyMinutes: preset.minutes,
+                                    })
+                                  }
+                                  className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-extrabold ${
+                                    active
+                                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                                      : 'bg-[#F8FAFF] border-[#DCE6F8] text-[#1E3A8A]'
+                                  }`}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                            <label className="inline-flex items-center gap-1.5 min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-[#F8FAFF] px-2.5 text-xs font-extrabold text-[#172554]">
+                              <span>Custom min</span>
+                              <input
+                                type="number"
+                                min={5}
+                                max={1440}
+                                value={item.repeatFrequencyMinutes ?? 30}
+                                onChange={(e) => {
+                                  const mins = Math.max(
+                                    5,
+                                    Math.min(1440, Number(e.target.value) || 30)
+                                  );
+                                  onUpdateItem(item.tempId, { repeatFrequencyMinutes: mins });
+                                }}
+                                aria-label="Custom reminder frequency in minutes"
+                                className="w-14 bg-white rounded-lg border border-[#DCE6F8] px-2 py-1 text-xs font-black text-center text-[#1D4ED8]"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {item.destination !== 'brain_dump' && (
+                    <>
+                      <div>
+                        <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                          Item Type
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {(['one_off', 'repeating', 'counted', 'plan_ahead'] as ItemType[]).map(
+                            (tp) => (
+                              <button
+                                key={tp}
+                                type="button"
+                                onClick={() =>
+                                  onUpdateItem(item.tempId, {
+                                    itemType: tp,
+                                    targetCount:
+                                      tp === 'counted' ? item.targetCount ?? 2 : undefined,
+                                    leadDaysBefore:
+                                      tp === 'plan_ahead' ? item.leadDaysBefore ?? 5 : undefined,
+                                    leadTimesDays:
+                                      tp === 'plan_ahead'
+                                        ? item.leadTimesDays ?? [5, 2, 0]
+                                        : undefined,
+                                    recurrence:
+                                      tp === 'repeating' && item.recurrence === 'none'
+                                        ? item.destination === 'month'
+                                          ? 'monthly'
+                                          : item.destination === 'week'
+                                          ? 'weekly'
+                                          : 'daily'
+                                        : item.recurrence,
+                                  })
+                                }
+                                className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold ${
+                                  item.itemType === tp
+                                    ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                                    : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                                }`}
+                              >
+                                {TYPE_LABELS[tp]}
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+
+                      {item.itemType === 'plan_ahead' && (
+                        <div className="rounded-xl bg-white border-2 border-[#DCE6F8] p-3 space-y-2">
+                          <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B]">
+                            Advance reminder days (choose any)
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {LEAD_DAY_PRESETS.map((preset) => {
+                              const active = effLeads.includes(preset.day);
+                              return (
+                                <button
+                                  key={preset.day}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = active
+                                      ? effLeads.filter((d) => d !== preset.day)
+                                      : [...effLeads, preset.day];
+                                    const sanitized =
+                                      next.length > 0
+                                        ? Array.from(new Set(next)).sort((a, b) => b - a)
+                                        : [0];
+                                    onUpdateItem(item.tempId, {
+                                      leadTimesDays: sanitized,
+                                      leadDaysBefore: Math.max(...sanitized, 1),
+                                    });
+                                  }}
+                                  className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-extrabold ${
+                                    active
+                                      ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                                      : 'bg-[#F8FAFF] border-[#DCE6F8] text-[#1E3A8A]'
+                                  }`}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="flex items-center gap-2 pt-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={90}
+                              placeholder="Custom days"
+                              value={customLeadInput}
+                              onChange={(e) => setCustomLeadInput(e.target.value)}
+                              aria-label="Custom advance reminder days"
+                              className="w-28 min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-[#F8FAFF] px-3 py-1.5 text-xs font-bold text-[#172554]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const parsed = parseInt(customLeadInput, 10);
+                                if (!Number.isFinite(parsed) || parsed < 0 || parsed > 90) return;
+                                const next = Array.from(new Set([...effLeads, parsed])).sort(
+                                  (a, b) => b - a
+                                );
+                                onUpdateItem(item.tempId, {
+                                  leadTimesDays: next,
+                                  leadDaysBefore: Math.max(...next, 1),
+                                });
+                                setCustomLeadInput('');
+                              }}
+                              className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] bg-[#EFF6FF] text-xs font-black text-[#1D4ED8]"
+                            >
+                              Add day
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {item.itemType === 'counted' && (
+                          <div>
+                            <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                              Target count
+                            </label>
+                            <input
+                              type="number"
+                              min={2}
+                              max={200}
+                              value={item.targetCount ?? 2}
+                              onChange={(e) =>
+                                onUpdateItem(item.tempId, {
+                                  targetCount: Math.max(2, Math.min(200, Number(e.target.value) || 2)),
+                                })
+                              }
+                              className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                            />
+                          </div>
+                        )}
+
+                        {(item.itemType === 'repeating' || item.itemType === 'plan_ahead') && (
+                          <div>
+                            <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                              Repeat cycle
+                            </label>
+                            <select
+                              value={item.recurrence}
+                              onChange={(e) =>
+                                onUpdateItem(item.tempId, {
+                                  recurrence: e.target.value as RecurrenceCycle,
+                                })
+                              }
+                              className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                            >
+                              <option value="none">One-time plan</option>
+                              <option value="daily">Daily</option>
+                              <option value="weekly">Weekly</option>
+                              <option value="monthly">Monthly</option>
+                            </select>
+                          </div>
+                        )}
+
+                        {!(item.destination === 'today' && todayMode === 'anytime') && (
+                          <div>
+                            <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                              {item.destination === 'today' && todayMode === 'before_time'
+                                ? 'Before deadline time'
+                                : 'First reminder time'}
+                            </label>
+                            <input
+                              type="datetime-local"
+                              value={toDateTimeLocalValue(item.dueAtMs)}
+                              onChange={(e) => {
+                                const ms = new Date(e.target.value).getTime();
+                                if (Number.isFinite(ms)) {
+                                  onUpdateItem(item.tempId, {
+                                    dueAtMs: ms,
+                                    dueAtIso: new Date(ms).toISOString(),
+                                  });
+                                }
+                              }}
+                              className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2.5 sm:items-end">
+                        <div className="flex-1">
+                          <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                            Notes / amount
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={240}
+                            placeholder="Optional e.g. 5,000 naira"
+                            value={item.notes ?? ''}
+                            onChange={(e) =>
+                              onUpdateItem(item.tempId, {
+                                notes: e.target.value || undefined,
+                              })
+                            }
+                            className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateItem(item.tempId, { isVital: !item.isVital })
+                          }
+                          className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-black ${
+                            item.isVital
+                              ? 'bg-[#FFEDD5] border-[#FDBA74] text-[#C2410C]'
+                              : 'bg-white border-[#DCE6F8] text-[#475569]'
+                          }`}
+                        >
+                          {item.isVital ? 'Vital priority ON' : 'Mark Vital'}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-2.5 pt-1">
+        <button
+          type="button"
+          disabled={selectedCount === 0 || isBusy}
+          onClick={onSaveSelected}
+          data-testid="dot-confirm-save"
+          className="chunky-btn chunky-btn-primary flex-1 min-h-[46px] px-4 text-sm font-black inline-flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          <Check className="w-4 h-4" />
+          {selectedCount > 1 ? `Save ${selectedCount} items` : 'Save'}
+        </button>
+        <button
+          type="button"
+          onClick={onDiscard}
+          className="chunky-btn chunky-btn-soft min-h-[46px] px-4 text-sm font-extrabold text-slate-700"
+        >
+          Discard
+        </button>
+      </div>
+    </section>
+  );
+}

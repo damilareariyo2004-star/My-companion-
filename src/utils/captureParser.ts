@@ -1,0 +1,620 @@
+import type {
+  BrainDumpCategory,
+  DotCandidateItem,
+  DotDestination,
+  ItemScope,
+  ItemType,
+  ParsedCaptureResult,
+  RecurrenceCycle,
+  ReminderMode,
+  TodayMode,
+} from '../types/companion';
+import { computeDueWindowEndMs } from './routineEngine';
+
+const NUMBER_WORDS: Record<string, number> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+  fifteen: 15,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  'forty-five': 45,
+};
+
+const COUNTED_NOUNS =
+  '(?:people|persons|friends|clients|customers|contacts|calls|emails|messages|texts|tasks|glasses|cups|pages|chapters|times|workouts|steps|invites|leads|applications)';
+
+function parseQuantity(token: string): number | null {
+  const clean = token.trim().toLowerCase();
+  if (/^\d+(\.\d+)?$/.test(clean)) {
+    return parseFloat(clean);
+  }
+  return NUMBER_WORDS[clean] ?? null;
+}
+
+function parseClockTime(
+  rawHour: string,
+  rawMinute: string | undefined,
+  rawMeridiem: string | undefined
+): { hour: number; minute: number } | null {
+  let hour = parseInt(rawHour, 10);
+  const minute = rawMinute ? parseInt(rawMinute, 10) : 0;
+  if (Number.isNaN(hour) || Number.isNaN(minute) || minute < 0 || minute > 59) return null;
+
+  const meridiem = rawMeridiem?.toLowerCase();
+  if (meridiem === 'pm' && hour < 12) hour += 12;
+  if (meridiem === 'am' && hour === 12) hour = 0;
+  if (!meridiem && hour > 23) return null;
+  if (meridiem && (hour < 0 || hour > 23)) return null;
+  if (hour < 0 || hour > 23) return null;
+  return { hour, minute };
+}
+
+function capitalizeSentence(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+function cleanTaskTitle(rawText: string, matchedPhrases: string[]): string {
+  let result = rawText;
+
+  for (const phrase of matchedPhrases) {
+    if (phrase) {
+      const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      result = result.replace(new RegExp(escaped, 'ig'), ' ');
+    }
+  }
+
+  result = result
+    .replace(
+      /^(please\s+)?(i\s+(?:also\s+)?(?:need|have|want|got)\s+to|remind me|remember|don'?t forget|set a reminder|note to self)\s*(to|that|about)?\s*/i,
+      ''
+    )
+    .replace(/\b(vital|urgent|important|priority)\s*[:,-]?\s*/i, '')
+    .replace(/\banytime\s+today\b/gi, '')
+    .replace(/\s+(to|for)\s*$/i, '')
+    .replace(/^\s*(to|about|that|also|and|then)\s+/i, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[,.\-:\s]+|[,.\-:\s]+$/g, '')
+    .trim();
+
+  if (!result) {
+    result = rawText.trim();
+  }
+
+  return capitalizeSentence(result).slice(0, 200);
+}
+
+function extractRepeatFrequencyMinutes(text: string): {
+  minutes?: number;
+  matchedPhrase?: string;
+} {
+  const halfHr = text.match(/\bevery\s+(?:half\s+(?:an\s+)?hour|30\s*m(?:ins?|inutes?)?)\b/i);
+  if (halfHr) {
+    return { minutes: 30, matchedPhrase: halfHr[0] };
+  }
+  const everyUnit = text.match(
+    /\bevery\s+(\d+|one|two|three|four|fifteen|twenty|thirty|forty-five)?\s*(minutes?|mins?|m|hours?|hrs?|hr)\b/i
+  );
+  if (everyUnit) {
+    const rawQty = everyUnit[1];
+    const unit = everyUnit[2].toLowerCase();
+    const qty = rawQty ? parseQuantity(rawQty) : 1;
+    if (qty !== null && qty > 0) {
+      const mins = unit.startsWith('h') ? Math.round(qty * 60) : Math.round(qty);
+      if (mins >= 5 && mins <= 1440) {
+        return { minutes: mins, matchedPhrase: everyUnit[0] };
+      }
+    }
+  }
+  return {};
+}
+
+function detectRecurrence(lower: string): RecurrenceCycle {
+  if (/\b(every\s+day|daily|each\s+day)\b/i.test(lower)) return 'daily';
+  if (
+    /\b(every\s+week|weekly|each\s+week|every\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i.test(
+      lower
+    )
+  ) {
+    return 'weekly';
+  }
+  if (/\b(every\s+month|monthly|each\s+month|once\s+a\s+month)\b/i.test(lower)) return 'monthly';
+  return 'none';
+}
+
+function detectScope(lower: string, recurrence: RecurrenceCycle): {
+  scope: ItemScope;
+  hasExplicitWeekOrMonth: boolean;
+} {
+  if (
+    /\b(this\s+month|month\s+goal|by\s+(?:the\s+)?end\s+of\s+(?:the\s+)?month|month\s+end|monthly)\b/i.test(
+      lower
+    ) ||
+    recurrence === 'monthly'
+  ) {
+    return { scope: 'month', hasExplicitWeekOrMonth: true };
+  }
+  if (
+    /\b(this\s+week|week\s+goal|by\s+sunday|before\s+sunday|next\s+few\s+days|sometime\s+this\s+week|weekly)\b/i.test(
+      lower
+    ) ||
+    recurrence === 'weekly'
+  ) {
+    return { scope: 'week', hasExplicitWeekOrMonth: true };
+  }
+  return { scope: 'today', hasExplicitWeekOrMonth: false };
+}
+
+function extractTargetCount(text: string): number | undefined {
+  const countRegex = new RegExp(
+    `\\b(\\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\\s+${COUNTED_NOUNS}\\b`,
+    'i'
+  );
+  const m = text.match(countRegex);
+  if (m) {
+    const qty = parseQuantity(m[1]);
+    if (qty !== null && qty >= 2 && qty <= 200) {
+      return Math.round(qty);
+    }
+  }
+  const timesRegex = /\b(\d+|two|three|four|five|six|seven|eight|nine|ten)\s+times\b/i;
+  const tm = text.match(timesRegex);
+  if (tm) {
+    const qty = parseQuantity(tm[1]);
+    if (qty !== null && qty >= 2 && qty <= 50) {
+      return Math.round(qty);
+    }
+  }
+  return undefined;
+}
+
+function extractAmountOrNote(text: string): string | undefined {
+  const moneyMatch = text.match(
+    /(?:₦|\$|€|£)?\s?\d[\d,]*(?:\.\d{1,2})?\s*(?:naira|ngn|dollars?|usd|euros?|pounds?)\b|(?:₦|\$|€|£)\s?\d[\d,]*(?:\.\d{1,2})?/i
+  );
+  if (moneyMatch) {
+    return `Amount: ${moneyMatch[0].trim()}`;
+  }
+  return undefined;
+}
+
+function detectPlanAhead(lower: string, recurrence: RecurrenceCycle): {
+  isPlanAhead: boolean;
+  leadDaysBefore?: number;
+  leadTimesDays?: number[];
+} {
+  const explicitLead = lower.match(/\b(\d+)\s+days?\s+(?:before|ahead|early|notice)\b/i);
+  if (explicitLead) {
+    const days = Math.max(1, Math.min(30, parseInt(explicitLead[1], 10) || 5));
+    const list = Array.from(new Set([days, ...(days > 2 ? [2] : []), 0])).sort((a, b) => b - a);
+    return { isPlanAhead: true, leadDaysBefore: days, leadTimesDays: list };
+  }
+  const hasFinancialOrPlanKeyword =
+    /\b(give|giving|tithe|offering|pastor|church|rent|bill|bills|invoice|subscription|renew|renewal|insurance|tax|birthday|anniversary|gift|salary|allowance|transfer|budget|naira|ngn|usd|dollars?|plan\s+ahead)\b/i.test(
+      lower
+    );
+  if (hasFinancialOrPlanKeyword || recurrence === 'monthly') {
+    if (
+      /\b(give|giving|pastor|tithe|rent|bill|bills|subscription|renew|birthday|anniversary|gift|transfer|naira|ngn|usd|dollars?|plan\s+ahead)\b/i.test(
+        lower
+      )
+    ) {
+      return { isPlanAhead: true, leadDaysBefore: 5, leadTimesDays: [5, 2, 0] };
+    }
+  }
+  return { isPlanAhead: false };
+}
+
+/**
+ * Deterministic offline rule-based parser for common reminder sentences.
+ * Handles relative intervals, clock times, deadlines ("before 3 PM"), custom frequencies,
+ * dayparts, scopes (today/week/month), item types, and reminder modes.
+ */
+export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()): ParsedCaptureResult {
+  const text = rawInput.trim();
+  const lower = text.toLowerCase();
+  const isVital = /\b(vital|urgent|important|must|priority|critical)\b/i.test(lower);
+
+  const matchedPhrases: string[] = [];
+  let dueAtMs: number | null = null;
+  let confidence: 'high' | 'low' = 'low';
+  let hasDeadlineCue = false;
+
+  const freqExtract = extractRepeatFrequencyMinutes(text);
+  if (freqExtract.matchedPhrase) {
+    matchedPhrases.push(freqExtract.matchedPhrase);
+  }
+
+  // 1. Half an hour
+  const halfHourMatch = text.match(/\bin\s+(?:a\s+)?half\s+(?:an\s+)?hour\b/i);
+  if (halfHourMatch) {
+    dueAtMs = nowMs + 30 * 60_000;
+    matchedPhrases.push(halfHourMatch[0]);
+    confidence = 'high';
+  }
+
+  // 2. Relative durations: "in 1 hour", "in 45 minutes", "in 2 days", "in two hours"
+  if (dueAtMs === null) {
+    const relMatch = text.match(
+      /\bin\s+(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|forty-five)\s+(minutes?|mins?|hours?|hrs?|days?)\b/i
+    );
+    if (relMatch) {
+      const qty = parseQuantity(relMatch[1]);
+      const unit = relMatch[2].toLowerCase();
+      if (qty !== null && qty > 0) {
+        let multiplier = 60_000;
+        if (unit.startsWith('h')) multiplier = 3_600_000;
+        else if (unit.startsWith('d')) multiplier = 86_400_000;
+        dueAtMs = nowMs + Math.round(qty * multiplier);
+        matchedPhrases.push(relMatch[0]);
+        confidence = 'high';
+      }
+    }
+  }
+
+  // 3. Day + explicit time: "tomorrow at 7am", "today at 14:30", "tonight at 8:15 pm"
+  if (dueAtMs === null) {
+    const dayTimeMatch = text.match(
+      /\b(today|tomorrow|tonight)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i
+    );
+    if (dayTimeMatch) {
+      const dayWord = dayTimeMatch[1].toLowerCase();
+      const parsed = parseClockTime(dayTimeMatch[2], dayTimeMatch[3], dayTimeMatch[4]);
+      if (parsed) {
+        let { hour } = parsed;
+        if (dayWord === 'tonight' && !dayTimeMatch[4] && hour < 12) {
+          hour += 12;
+        }
+        const target = new Date(nowMs);
+        if (dayWord === 'tomorrow') {
+          target.setDate(target.getDate() + 1);
+        }
+        target.setHours(hour, parsed.minute, 0, 0);
+        dueAtMs = target.getTime();
+        matchedPhrases.push(dayTimeMatch[0]);
+        confidence = 'high';
+      }
+    }
+  }
+
+  // 3b. Explicit deadline: "before 3 PM", "by 5:30pm", "until noon", "before 15:00"
+  if (dueAtMs === null) {
+    const deadlineMatch = text.match(
+      /\b(?:before|by|until|due\s+by)\s+(?:(noon|midnight)|(\d{1,2})(?::(\d{2}))?\s*(am|pm)|(\d{1,2}):(\d{2}))\b/i
+    );
+    if (deadlineMatch) {
+      let hour = 12;
+      let minute = 0;
+      let valid = false;
+      if (deadlineMatch[1]) {
+        const word = deadlineMatch[1].toLowerCase();
+        hour = word === 'midnight' ? 23 : 12;
+        minute = word === 'midnight' ? 59 : 0;
+        valid = true;
+      } else if (deadlineMatch[2] && deadlineMatch[4]) {
+        const parsed = parseClockTime(deadlineMatch[2], deadlineMatch[3], deadlineMatch[4]);
+        if (parsed) {
+          hour = parsed.hour;
+          minute = parsed.minute;
+          valid = true;
+        }
+      } else if (deadlineMatch[5] && deadlineMatch[6]) {
+        const parsed = parseClockTime(deadlineMatch[5], deadlineMatch[6], undefined);
+        if (parsed) {
+          hour = parsed.hour;
+          minute = parsed.minute;
+          valid = true;
+        }
+      }
+      if (valid) {
+        const target = new Date(nowMs);
+        target.setHours(hour, minute, 0, 0);
+        if (target.getTime() <= nowMs && !/\btoday\b/i.test(lower)) {
+          target.setDate(target.getDate() + 1);
+        }
+        dueAtMs = target.getTime();
+        matchedPhrases.push(deadlineMatch[0]);
+        hasDeadlineCue = true;
+        confidence = 'high';
+      }
+    }
+  }
+
+  // 4. Standalone clock time: "at 7am", "at 6:30 pm", "at 16:00"
+  if (dueAtMs === null) {
+    const timeOnlyMatch = text.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
+    if (timeOnlyMatch && (timeOnlyMatch[3] || timeOnlyMatch[2])) {
+      const parsed = parseClockTime(timeOnlyMatch[1], timeOnlyMatch[2], timeOnlyMatch[3]);
+      if (parsed) {
+        const target = new Date(nowMs);
+        target.setHours(parsed.hour, parsed.minute, 0, 0);
+        if (target.getTime() <= nowMs) {
+          target.setDate(target.getDate() + 1);
+        }
+        dueAtMs = target.getTime();
+        matchedPhrases.push(timeOnlyMatch[0]);
+        confidence = 'high';
+      }
+    }
+  }
+
+  // 5. Coarse dayparts: "tomorrow morning", "tomorrow evening", "tonight", "this evening", "tomorrow"
+  if (dueAtMs === null) {
+    const coarseMatch = text.match(
+      /\b(tomorrow\s+morning|tomorrow\s+afternoon|tomorrow\s+evening|tomorrow\s+night|tomorrow|tonight|this\s+evening|this\s+afternoon|this\s+morning)\b/i
+    );
+    if (coarseMatch) {
+      const phrase = coarseMatch[1].toLowerCase().replace(/\s+/g, ' ');
+      const target = new Date(nowMs);
+      if (phrase.startsWith('tomorrow')) {
+        target.setDate(target.getDate() + 1);
+        if (phrase.includes('afternoon')) target.setHours(14, 0, 0, 0);
+        else if (phrase.includes('evening') || phrase.includes('night')) target.setHours(19, 0, 0, 0);
+        else target.setHours(8, 0, 0, 0);
+      } else if (phrase === 'this morning') {
+        target.setHours(9, 0, 0, 0);
+        if (target.getTime() <= nowMs) target.setTime(nowMs + 30 * 60_000);
+      } else if (phrase === 'this afternoon') {
+        target.setHours(15, 0, 0, 0);
+        if (target.getTime() <= nowMs) target.setTime(nowMs + 3_600_000);
+      } else {
+        target.setHours(20, 0, 0, 0);
+        if (target.getTime() <= nowMs) target.setTime(nowMs + 3_600_000);
+      }
+      dueAtMs = target.getTime();
+      matchedPhrases.push(coarseMatch[0]);
+      confidence = 'high';
+    }
+  }
+
+  const recurrence = detectRecurrence(lower);
+  const { scope, hasExplicitWeekOrMonth } = detectScope(lower, recurrence);
+  const targetCount = extractTargetCount(text);
+  const planAhead = detectPlanAhead(lower, recurrence);
+  const notes = extractAmountOrNote(text);
+
+  const hasAnytimeCue = /\b(anytime\s+today|anytime)\b/i.test(lower);
+  const hasExplicitTodayCue =
+    /\b(today|tonight|this\s+(?:morning|afternoon|evening)|anytime(?:\s+today)?|tomorrow|yesterday)\b/i.test(
+      lower
+    );
+
+  let itemType: ItemType = 'one_off';
+  if (planAhead.isPlanAhead) {
+    itemType = 'plan_ahead';
+  } else if (targetCount && targetCount >= 2) {
+    itemType = 'counted';
+  } else if (recurrence !== 'none') {
+    itemType = 'repeating';
+  }
+
+  const hasExplicitClockOrRelTime = dueAtMs !== null;
+  let todayMode: TodayMode | undefined;
+  let repeatFrequencyMinutes = freqExtract.minutes;
+  if (scope === 'today') {
+    if ((hasDeadlineCue || (hasExplicitClockOrRelTime && !hasAnytimeCue)) && itemType !== 'counted') {
+      todayMode = 'before_time';
+      repeatFrequencyMinutes = repeatFrequencyMinutes ?? 30;
+    } else {
+      todayMode = 'anytime';
+    }
+  }
+
+  let reminderMode: ReminderMode = 'once';
+  if (
+    /\b(keep\s+nudging|nag\s+me|repeat\s+until|alarm)\b/i.test(lower) ||
+    isVital ||
+    todayMode === 'before_time'
+  ) {
+    reminderMode = 'keep_nudging';
+  } else if (itemType === 'plan_ahead' || scope === 'week' || scope === 'month' || todayMode === 'anytime') {
+    reminderMode = 'daily_until_done';
+  }
+
+  // Fallback for time when none matched explicitly
+  if (dueAtMs === null) {
+    if (scope === 'month') {
+      const endOfMonth = computeDueWindowEndMs('month', nowMs);
+      const dt = new Date(endOfMonth);
+      dt.setHours(9, 0, 0, 0);
+      dueAtMs = dt.getTime();
+      confidence = 'high';
+    } else if (scope === 'week') {
+      const morning = new Date(nowMs);
+      morning.setHours(9, 0, 0, 0);
+      if (morning.getTime() <= nowMs) morning.setTime(nowMs + 60 * 60_000);
+      dueAtMs = morning.getTime();
+      confidence = 'high';
+    } else if (hasExplicitTodayCue) {
+      const endOfToday = computeDueWindowEndMs('today', nowMs);
+      dueAtMs = Math.min(endOfToday, nowMs + 60 * 60_000);
+      confidence = 'high';
+    } else {
+      dueAtMs = nowMs + 60 * 60_000;
+      confidence = 'low';
+    }
+  }
+
+  // Flag complex multi-clause sentences for Gemini refinement when online
+  const hasComplexClauses =
+    !hasDeadlineCue &&
+    /\b(before|after|unless|when|next\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|if)\b/i.test(
+      lower
+    );
+  if (hasComplexClauses || /\bif\b/i.test(lower)) {
+    confidence = 'low';
+  }
+
+  const hasExplicitScopeOrTime = Boolean(
+    hasExplicitClockOrRelTime ||
+      hasExplicitTodayCue ||
+      hasExplicitWeekOrMonth ||
+      recurrence !== 'none' ||
+      itemType === 'plan_ahead' ||
+      itemType === 'counted'
+  );
+
+  const title = cleanTaskTitle(text, matchedPhrases);
+
+  return {
+    title,
+    dueAtMs,
+    dueAtIso: new Date(dueAtMs).toISOString(),
+    confidence,
+    source: 'rule',
+    isVital,
+    matchedPhrase: matchedPhrases[0] ?? '',
+    scope,
+    todayMode,
+    repeatFrequencyMinutes,
+    itemType,
+    targetCount,
+    leadDaysBefore: planAhead.leadDaysBefore,
+    leadTimesDays: planAhead.leadTimesDays,
+    reminderMode,
+    recurrence,
+    notes,
+    hasExplicitScopeOrTime,
+  };
+}
+
+function inferBrainDumpCategory(lower: string): BrainDumpCategory | null {
+  if (/\b(top\s+priority|main\s+focus|number\s+one)\b/i.test(lower)) return 'top_priority';
+  if (/\b(learn|research|study|read\s+about|course|tutorial|look\s+into)\b/i.test(lower)) return 'learn';
+  if (/\b(create|build|design|write|paint|craft|record|project)\b/i.test(lower)) return 'create';
+  if (/\b(self\s*care|rest|massage|nap|walk\s+in\s+the\s+park|treat\s+myself|journal|relax)\b/i.test(lower)) {
+    return 'self_care';
+  }
+  if (/\b(need\s+to\s+schedule|book\s+appointment|find\s+a\s+date|schedule\s+with)\b/i.test(lower)) {
+    return 'schedule';
+  }
+  return null;
+}
+
+/**
+ * Offline fallback for Dot voice ramble interpreter.
+ * Splits multi-thought notes on sentence/clause boundaries and returns draft items
+ * ready for the user's Confirm Card (Save / Change) before saving.
+ * Any unclear thought with no explicit Today/clock time, Week, or Month cue defaults to Brain Dump.
+ */
+export function splitRambleOffline(
+  rawInput: string,
+  nowMs: number = Date.now()
+): DotCandidateItem[] {
+  const cleaned = rawInput.trim();
+  if (!cleaned) return [];
+
+  const clauses = cleaned
+    .split(/\s*(?:[\n;]+|[.!?]+\s+|\band\s+also\b|\balso\s+i\s+need\b|\bthen\s+i\s+(?:also\s+)?need\b|\bplus\b|,\s*(?:and\s+)?(?:also|then|remember\s+to|i\s+need\s+to|don'?t\s+forget\s+to))\s*/i)
+    .map((c) => c.trim())
+    .filter((c) => c.length >= 2);
+
+  const pieces = clauses.length > 0 ? clauses : [cleaned];
+
+  return pieces.map((piece, idx) => {
+    const parsed = parseCaptureOffline(piece, nowMs);
+    const lower = piece.toLowerCase();
+    const explicitDumpCat = inferBrainDumpCategory(lower);
+
+    let destination: DotDestination = parsed.scope ?? 'today';
+    let brainDumpCategory: BrainDumpCategory | undefined;
+
+    const isUnclear = !parsed.hasExplicitScopeOrTime && parsed.itemType === 'one_off';
+
+    if (
+      /\bbrain\s*dump\b/i.test(lower) ||
+      isUnclear ||
+      (explicitDumpCat &&
+        parsed.itemType === 'one_off' &&
+        !parsed.matchedPhrase &&
+        parsed.scope === 'today')
+    ) {
+      destination = 'brain_dump';
+      brainDumpCategory = explicitDumpCat ?? 'unsorted';
+    }
+
+    const itemType: ItemType = parsed.itemType ?? 'one_off';
+    const scopeForDesc: ItemScope =
+      destination === 'month' ? 'month' : destination === 'week' ? 'week' : 'today';
+    const todayMode = destination === 'today' ? parsed.todayMode ?? 'anytime' : undefined;
+    const repeatFrequencyMinutes =
+      todayMode === 'before_time' ? parsed.repeatFrequencyMinutes ?? 30 : undefined;
+
+    const hints: string[] = [];
+    if (destination === 'brain_dump') {
+      hints.push(
+        `Brain Dump (${brainDumpCategory === 'unsorted' ? 'Unsorted' : brainDumpCategory?.replace('_', ' ') || 'Unsorted'})`
+      );
+    } else {
+      hints.push(
+        scopeForDesc === 'month'
+          ? 'This month'
+          : scopeForDesc === 'week'
+          ? 'This week'
+          : todayMode === 'before_time'
+          ? `Before ${new Date(parsed.dueAtMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · every ${repeatFrequencyMinutes}m`
+          : 'Anytime today'
+      );
+    }
+    if (itemType === 'counted' && parsed.targetCount) {
+      hints.push(`Counted 0/${parsed.targetCount}`);
+    } else if (itemType === 'plan_ahead') {
+      const leadList = parsed.leadTimesDays?.length ? parsed.leadTimesDays : [parsed.leadDaysBefore ?? 5, 2, 0];
+      hints.push(`Plan ahead (${leadList.map((d) => (d === 0 ? 'due day' : `${d}d`)).join(', ')})`);
+    } else if (itemType === 'repeating') {
+      hints.push(`Repeating (${parsed.recurrence || 'daily'})`);
+    }
+
+    return {
+      tempId: `dot_${nowMs}_${idx}`,
+      destination,
+      brainDumpCategory,
+      title: parsed.title || capitalizeSentence(piece),
+      todayMode,
+      repeatFrequencyMinutes,
+      itemType,
+      targetCount: parsed.targetCount,
+      recurrence: parsed.recurrence ?? 'none',
+      leadDaysBefore: parsed.leadDaysBefore,
+      leadTimesDays: parsed.leadTimesDays,
+      reminderMode: parsed.reminderMode ?? 'once',
+      dueAtMs: parsed.dueAtMs,
+      dueAtIso: parsed.dueAtIso,
+      isVital: parsed.isVital,
+      notes: parsed.notes,
+      explanation: hints.join(' · '),
+      selected: true,
+    };
+  });
+}
+
+export function formatExactTime(ms: number, nowMs: number = Date.now()): string {
+  const target = new Date(ms);
+  const now = new Date(nowMs);
+
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  const dayDiff = Math.round((startOfTarget - startOfToday) / 86_400_000);
+
+  const timeStr = target.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  if (dayDiff === 0) return `Today · ${timeStr}`;
+  if (dayDiff === 1) return `Tomorrow · ${timeStr}`;
+  if (dayDiff === -1) return `Yesterday · ${timeStr}`;
+
+  const dateStr = target.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return `${dateStr} · ${timeStr}`;
+}

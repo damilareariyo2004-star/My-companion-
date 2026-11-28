@@ -1,0 +1,301 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Nunito", ui-rounded, system-ui, sans-serif;
+  --font-sans: "Nunito", ui-rounded, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: #f0f6ff;
+    color: #0f172a;
+    font-family: "Nunito", ui-rounded, system-ui, sans-serif;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: #f0f6ff;
+    color: #0f172a;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Unified Corner-Radius Scale: 18px cards, 14px buttons, 2px borders with 4px bottom edge */
+.chunky-card {
+  background-color: #ffffff;
+  border: 2px solid #dce6f8;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #dce6f8;
+}
+
+.chunky-card-blue {
+  background-color: #1d4ed8;
+  border: 2px solid #1e40af;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #1e3a8a;
+}
+
+.chunky-card-orange {
+  background-color: #fff7ed;
+  border: 2px solid #fed7aa;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #fdba74;
+}
+
+.chunky-card-done {
+  background-color: #f0fdf4;
+  border: 2px solid #bbf7d0;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 #bbf7d0;
+}
+
+.chunky-btn {
+  min-height: 44px;
+  border-radius: 14px;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease;
+}
+
+.chunky-btn:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+.chunky-btn-primary {
+  background-color: #1d4ed8;
+  color: #ffffff;
+  border: 2px solid #1e40af;
+  box-shadow: 0 4px 0 #1e3a8a;
+}
+
+.chunky-btn-primary:hover:not(:disabled) {
+  background-color: #2563eb;
+}
+
+.chunky-btn-primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #1e3a8a;
+}
+
+.chunky-btn-primary:disabled {
+  background-color: #e2e8f0;
+  border-color: #cbd5e1;
+  color: #475569;
+  box-shadow: 0 3px 0 #cbd5e1;
+}
+
+.chunky-btn-done {
+  background-color: #15803d;
+  color: #ffffff;
+  border: 2px solid #166534;
+  box-shadow: 0 4px 0 #14532d;
+}
+
+.chunky-btn-done:hover:not(:disabled) {
+  background-color: #166534;
+}
+
+.chunky-btn-done:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #14532d;
+}
+
+.chunky-btn-soft {
+  background-color: #ffffff;
+  color: #1d4ed8;
+  border: 2px solid #dce6f8;
+  box-shadow: 0 4px 0 #dce6f8;
+}
+
+.chunky-btn-soft:hover:not(:disabled) {
+  background-color: #e3edff;
+}
+
+.chunky-btn-soft:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #dce6f8;
+}
+
+.chunky-btn-orange {
+  background-color: #c2410c;
+  color: #ffffff;
+  border: 2px solid #9a3412;
+  box-shadow: 0 4px 0 #7c2d12;
+}
+
+.chunky-btn-orange:hover:not(:disabled) {
+  background-color: #9a3412;
+}
+
+.chunky-btn-orange:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #7c2d12;
+}
+
+/* Tactile Motion */
+@keyframes companionDrawRing {
+  0% {
+    stroke-dashoffset: 220;
+    opacity: 0.4;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes companionPulseDot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scale(1.36);
+    opacity: 0.58;
+  }
+}
+
+@keyframes companionSlowRipple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes companionConfettiBurst {
+  0% {
+    transform: translate(0, 0) scale(0.45) rotate(0deg);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx, 0px), var(--ty, -64px)) scale(1.05) rotate(var(--rot, 160deg));
+    opacity: 0;
+  }
+}
+
+@keyframes companionMascotFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes companionMascotBounce {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-10px) scale(1.08);
+  }
+  65% {
+    transform: translateY(1px) scale(0.96);
+  }
+}
+
+@keyframes companionFlameSparkle {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  30% {
+    transform: scale(1.35) rotate(-8deg);
+  }
+  60% {
+    transform: scale(1.22) rotate(8deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes companionWhiteOrbBreathe {
+  0%, 100% {
+    box-shadow: 0 6px 0 #bfdbfe, 0 0 0 0 rgba(255, 255, 255, 0.28);
+  }
+  50% {
+    box-shadow: 0 8px 0 #bfdbfe, 0 0 0 8px rgba(255, 255, 255, 0.14);
+  }
+}
+
+@keyframes companionBadgePop {
+  0% {
+    transform: scale(0.75);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-draw-ring {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: companionDrawRing 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-pulse-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: companionPulseDot 1.6s ease-in-out infinite;
+}
+
+.animate-mic-ripple {
+  animation: companionSlowRipple 3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-confetti-piece {
+  animation: companionConfettiBurst 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-orb-breathe {
+  animation: companionWhiteOrbBreathe 3.8s ease-in-out infinite;
+}
+
+.animate-mascot-float {
+  animation: companionMascotFloatSlow 4s ease-in-out infinite;
+}
+
+.animate-mascot-bounce {
+  animation: companionMascotBounce 0.6s cubic-bezier(0.16, 1, 0.3, 1) 2;
+}
+
+.animate-flame-sparkle {
+  animation: companionFlameSparkle 0.85s cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+.animate-badge-pop {
+  animation: companionBadgePop 260ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

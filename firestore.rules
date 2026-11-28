@@ -1,0 +1,453 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'morningBriefingTime', 'pushEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'morningBriefingTime',
+          'pushEnabled',
+          'snoozeUsageJson',
+          'morningBriefingEnabled',
+          'soundEnabled',
+          'soundVolume',
+          'vibrationEnabled',
+          'sundayRestEnabled',
+          'planTomorrowEnabled',
+          'planTomorrowTime',
+          'sundayResetReminderEnabled',
+          'monthGoalsReminderEnabled',
+          'alarmStyleEnabled',
+          'aiAllowGratitude',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.morningBriefingTime is string && data.morningBriefingTime.size() == 5
+        && data.morningBriefingTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.pushEnabled is bool
+        && (!('snoozeUsageJson' in data) || (data.snoozeUsageJson is string && data.snoozeUsageJson.size() <= 500))
+        && (!('morningBriefingEnabled' in data) || data.morningBriefingEnabled is bool)
+        && (!('soundEnabled' in data) || data.soundEnabled is bool)
+        && (!('soundVolume' in data) || (data.soundVolume is number && data.soundVolume >= 0 && data.soundVolume <= 1))
+        && (!('vibrationEnabled' in data) || data.vibrationEnabled is bool)
+        && (!('sundayRestEnabled' in data) || data.sundayRestEnabled is bool)
+        && (!('planTomorrowEnabled' in data) || data.planTomorrowEnabled is bool)
+        && (!('planTomorrowTime' in data) || (data.planTomorrowTime is string && data.planTomorrowTime.size() == 5 && data.planTomorrowTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && (!('sundayResetReminderEnabled' in data) || data.sundayResetReminderEnabled is bool)
+        && (!('monthGoalsReminderEnabled' in data) || data.monthGoalsReminderEnabled is bool)
+        && (!('alarmStyleEnabled' in data) || data.alarmStyleEnabled is bool)
+        && (!('aiAllowGratitude' in data) || data.aiAllowGratitude is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReminder(data, userId, reminderId) {
+      return data.keys().hasAll(['id', 'ownerId', 'rawText', 'title', 'dueAtMs', 'dueAtIso', 'status', 'source', 'isVital', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'rawText',
+          'title',
+          'dueAtMs',
+          'dueAtIso',
+          'status',
+          'source',
+          'isVital',
+          'snoozeCount',
+          'snoozedUntilMs',
+          'color',
+          'scope',
+          'todayMode',
+          'repeatFrequencyMinutes',
+          'itemType',
+          'targetCount',
+          'currentCount',
+          'leadDaysBefore',
+          'leadTimesDays',
+          'reminderMode',
+          'recurrence',
+          'dueWindowEndMs',
+          'notes',
+          'isBrainDumpTop3',
+          'lastResetPeriodKey',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == reminderId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.rawText is string && data.rawText.size() >= 1 && data.rawText.size() <= 500
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.dueAtMs is int && data.dueAtMs >= 0
+        && data.dueAtIso is string && data.dueAtIso.size() >= 10 && data.dueAtIso.size() <= 40
+        && data.status in ['pending', 'done', 'missed']
+        && data.source in ['rule', 'gemini', 'manual']
+        && data.isVital is bool
+        && (!('snoozeCount' in data) || (data.snoozeCount is int && data.snoozeCount >= 0 && data.snoozeCount <= 500))
+        && (!('snoozedUntilMs' in data) || (data.snoozedUntilMs is int && data.snoozedUntilMs >= 0))
+        && (!('color' in data) || (data.color is string && data.color.size() <= 24))
+        && (!('scope' in data) || data.scope in ['today', 'week', 'month'])
+        && (!('todayMode' in data) || data.todayMode in ['anytime', 'before_time'])
+        && (!('repeatFrequencyMinutes' in data) || (data.repeatFrequencyMinutes is int && data.repeatFrequencyMinutes >= 1 && data.repeatFrequencyMinutes <= 1440))
+        && (!('itemType' in data) || data.itemType in ['one_off', 'repeating', 'counted', 'plan_ahead'])
+        && (!('targetCount' in data) || (data.targetCount is int && data.targetCount >= 1 && data.targetCount <= 1000))
+        && (!('currentCount' in data) || (data.currentCount is int && data.currentCount >= 0 && data.currentCount <= 1000))
+        && (!('leadDaysBefore' in data) || (data.leadDaysBefore is int && data.leadDaysBefore >= 0 && data.leadDaysBefore <= 90))
+        && (!('leadTimesDays' in data) || (data.leadTimesDays is list && data.leadTimesDays.size() <= 7 && (data.leadTimesDays.size() == 0 || (data.leadTimesDays[0] is int && data.leadTimesDays[0] >= 0 && data.leadTimesDays[0] <= 90))))
+        && (!('reminderMode' in data) || data.reminderMode in ['once', 'daily_until_done', 'keep_nudging'])
+        && (!('recurrence' in data) || data.recurrence in ['none', 'daily', 'weekly', 'monthly'])
+        && (!('dueWindowEndMs' in data) || (data.dueWindowEndMs is int && data.dueWindowEndMs >= 0))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('isBrainDumpTop3' in data) || data.isBrainDumpTop3 is bool)
+        && (!('lastResetPeriodKey' in data) || (data.lastResetPeriodKey is string && data.lastResetPeriodKey.size() <= 16))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoutine(data, userId, routineId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'timeOfDay', 'repeatIntervalMinutes', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'timeOfDay', 'repeatIntervalMinutes', 'defaultSnoozeMinutes', 'color', 'active', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == routineId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.timeOfDay is string && data.timeOfDay.size() == 5
+        && data.timeOfDay.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.repeatIntervalMinutes is int && data.repeatIntervalMinutes >= 1 && data.repeatIntervalMinutes <= 180
+        && (!('defaultSnoozeMinutes' in data) || (data.defaultSnoozeMinutes is int && data.defaultSnoozeMinutes >= 1 && data.defaultSnoozeMinutes <= 1440))
+        && (!('color' in data) || (data.color is string && data.color.size() <= 24))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoutineLog(data, userId, logId) {
+      return data.keys().hasAll(['id', 'ownerId', 'routineId', 'routineTitle', 'dateKey', 'scheduledTime', 'status', 'attempts', 'respondedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'routineId', 'routineTitle', 'dateKey', 'scheduledTime', 'status', 'attempts', 'snoozeCount', 'snoozedUntilMs', 'caughtUp', 'respondedAtMs', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == logId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.routineId is string && isValidId(data.routineId)
+        && data.routineTitle is string && data.routineTitle.size() >= 1 && data.routineTitle.size() <= 160
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.scheduledTime is string && data.scheduledTime.size() == 5
+        && data.scheduledTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.status in ['done', 'missed', 'pending', 'snoozed', 'skipped']
+        && data.attempts is int && data.attempts >= 0 && data.attempts <= 500
+        && (!('snoozeCount' in data) || (data.snoozeCount is int && data.snoozeCount >= 0 && data.snoozeCount <= 500))
+        && (!('snoozedUntilMs' in data) || (data.snoozedUntilMs is int && data.snoozedUntilMs >= 0))
+        && (!('caughtUp' in data) || data.caughtUp is bool)
+        && data.respondedAtMs is int && data.respondedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPushSubscription(data, userId, subId) {
+      return data.keys().hasAll(['id', 'ownerId', 'endpoint', 'fcmToken', 'platform', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'endpoint', 'fcmToken', 'platform', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == subId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.endpoint is string && data.endpoint.size() <= 1000
+        && data.fcmToken is string && data.fcmToken.size() <= 500
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlannerItem(data, userId, itemId) {
+      return data.keys().hasAll(['id', 'ownerId', 'kind', 'scopeKey', 'title', 'done', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'kind', 'scopeKey', 'category', 'title', 'done', 'isPriority', 'snoozedUntilMs', 'emoji', 'progress', 'linkedReminderId', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == itemId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.kind in ['quick_win', 'month_goal', 'week_goal', 'brain_dump']
+        && data.scopeKey is string && data.scopeKey.size() >= 7 && data.scopeKey.size() <= 16
+        && (!('category' in data) || data.category in ['unsorted', 'top_priority', 'contact', 'schedule', 'learn', 'create', 'top3', 'quick', 'self_care'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.done is bool
+        && (!('isPriority' in data) || data.isPriority is bool)
+        && (!('snoozedUntilMs' in data) || (data.snoozedUntilMs is int && data.snoozedUntilMs >= 0))
+        && (!('emoji' in data) || (data.emoji is string && data.emoji.size() <= 16))
+        && (!('progress' in data) || (data.progress is int && data.progress >= 0 && data.progress <= 100))
+        && (!('linkedReminderId' in data) || (data.linkedReminderId is string && data.linkedReminderId.size() <= 128 && (data.linkedReminderId == '' || isValidId(data.linkedReminderId))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlannerEntry(data, userId, entryId) {
+      return data.keys().hasAll(['id', 'ownerId', 'kind', 'scopeKey', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'kind', 'scopeKey', 'moodValue', 'textValue', 'habitTitle', 'whyItMatters', 'completedDays', 'checkedIds', 'completedChoice', 'tryNextChoice', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == entryId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.kind in ['mood', 'reflection', 'challenge', 'week_word', 'week_reset', 'month_review']
+        && data.scopeKey is string && data.scopeKey.size() >= 7 && data.scopeKey.size() <= 16
+        && (!('moodValue' in data) || data.moodValue in ['very_happy', 'happy', 'okay', 'low', 'sad'])
+        && (!('textValue' in data) || (data.textValue is string && data.textValue.size() <= 1000))
+        && (!('habitTitle' in data) || (data.habitTitle is string && data.habitTitle.size() <= 160))
+        && (!('whyItMatters' in data) || (data.whyItMatters is string && data.whyItMatters.size() <= 500))
+        && (!('completedDays' in data) || (data.completedDays is list && data.completedDays.size() <= 30 && (data.completedDays.size() == 0 || (data.completedDays[0] is string && data.completedDays[0].size() == 10))))
+        && (!('checkedIds' in data) || (data.checkedIds is list && data.checkedIds.size() <= 20 && (data.checkedIds.size() == 0 || (data.checkedIds[0] is string && data.checkedIds[0].size() <= 40))))
+        && (!('completedChoice' in data) || data.completedChoice in ['yes', 'mostly'])
+        && (!('tryNextChoice' in data) || data.tryNextChoice in ['yes', 'new'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- User Profile Document ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'morningBriefingTime',
+            'pushEnabled',
+            'displayName',
+            'email',
+            'snoozeUsageJson',
+            'morningBriefingEnabled',
+            'soundEnabled',
+            'soundVolume',
+            'vibrationEnabled',
+            'sundayRestEnabled',
+            'planTomorrowEnabled',
+            'planTomorrowTime',
+            'sundayResetReminderEnabled',
+            'monthGoalsReminderEnabled',
+            'alarmStyleEnabled',
+            'aiAllowGratitude',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // --- Reminders Subcollection ---
+      match /reminders/{reminderId} {
+        allow get: if isValidId(userId) && isValidId(reminderId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(reminderId)
+          && isOwner(userId)
+          && isValidReminder(incoming(), userId, reminderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(reminderId)
+          && isOwner(userId)
+          && isValidReminder(incoming(), userId, reminderId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'dueAtMs',
+              'dueAtIso',
+              'isVital',
+              'status',
+              'snoozeCount',
+              'snoozedUntilMs',
+              'color',
+              'scope',
+              'todayMode',
+              'repeatFrequencyMinutes',
+              'itemType',
+              'targetCount',
+              'currentCount',
+              'leadDaysBefore',
+              'leadTimesDays',
+              'reminderMode',
+              'recurrence',
+              'dueWindowEndMs',
+              'notes',
+              'isBrainDumpTop3',
+              'lastResetPeriodKey',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(reminderId) && isOwner(userId);
+      }
+
+      // --- Fixed Daily Routines Subcollection ---
+      match /routines/{routineId} {
+        allow get: if isValidId(userId) && isValidId(routineId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(routineId)
+          && isOwner(userId)
+          && isValidRoutine(incoming(), userId, routineId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(routineId)
+          && isOwner(userId)
+          && isValidRoutine(incoming(), userId, routineId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'timeOfDay', 'repeatIntervalMinutes', 'defaultSnoozeMinutes', 'color', 'active', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(routineId) && isOwner(userId);
+      }
+
+      // --- Routine Check-in History Logs ---
+      match /routineLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidRoutineLog(incoming(), userId, logId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/routines/$(incoming().routineId));
+        allow update: if isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidRoutineLog(incoming(), userId, logId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().routineId == existing().routineId
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().status != 'done'
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'attempts', 'snoozeCount', 'snoozedUntilMs', 'caughtUp', 'respondedAtMs', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      // --- Push Subscriptions ---
+      match /pushSubscriptions/{subId} {
+        allow get: if isValidId(userId) && isValidId(subId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(subId)
+          && isOwner(userId)
+          && isValidPushSubscription(incoming(), userId, subId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(subId)
+          && isOwner(userId)
+          && isValidPushSubscription(incoming(), userId, subId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['endpoint', 'fcmToken', 'platform', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(subId) && isOwner(userId);
+      }
+
+      // --- Planner Items (Quick wins, Month goals, Week goals, Brain dump) ---
+      match /plannerItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidPlannerItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && isValidPlannerItem(incoming(), userId, itemId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().scopeKey == existing().scopeKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'done', 'isPriority', 'snoozedUntilMs', 'emoji', 'progress', 'linkedReminderId', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      // --- Planner Entries (Daily moods, Week gratitude reflections, Word, Reset, Month review, 30-day challenge) ---
+      match /plannerEntries/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidPlannerEntry(incoming(), userId, entryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidPlannerEntry(incoming(), userId, entryId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().scopeKey == existing().scopeKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'moodValue',
+              'textValue',
+              'habitTitle',
+              'whyItMatters',
+              'completedDays',
+              'checkedIds',
+              'completedChoice',
+              'tryNextChoice',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+    }
+  }
+}
