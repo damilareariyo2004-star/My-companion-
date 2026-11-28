@@ -333,11 +333,11 @@ test('computes Mon-Sun week slots and weekly progress comparison', () => {
 test('computes Home greeting, Next Up priority item, and Mon-Sun streak dot strip', () => {
   assert.equal(
     getHomeHeroGreeting(3, 'Tamla', NOV_24_0830),
-    'Good morning, Tamla! You have 3 things today.'
+    'Dot: Good morning, Tamla! You have 3 things today.'
   );
   assert.equal(
     getHomeHeroGreeting(0, 'Tamla Lee', NOV_24_1930),
-    'Good evening, Tamla! You are all caught up today.'
+    'Dot: Good evening, Tamla! You are all caught up today.'
   );
 
   const overdueRem: ReminderItem = {

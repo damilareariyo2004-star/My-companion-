@@ -23,6 +23,7 @@ import {
 import type {
   BrainDumpCategory,
   DotCandidateItem,
+  DotDraftState,
   ReminderItem,
   RoutineItem,
   RoutineLogItem,
@@ -39,7 +40,7 @@ import {
   isSundayMs,
 } from '../utils/routineEngine';
 import { useContinuousRecorder } from '../hooks/useContinuousRecorder';
-import { CompanionMascot, type MascotMood } from './CompanionMascot';
+import { CompanionMascot, MascotAvatar, type MascotMood } from './CompanionMascot';
 import { DotConfirmCard } from './DotConfirmCard';
 import { ProgressRing } from './ProgressRing';
 import type { SnoozeTarget } from './SnoozeModal';
@@ -55,8 +56,7 @@ interface CaptureViewProps {
   weekProgress: { done: number; total: number };
   monthProgress: { done: number; total: number };
   lastCaptured: ReminderItem | null;
-  dotDraftItems: DotCandidateItem[];
-  dotDraftSource: 'gemini' | 'rule';
+  dotDraft: DotDraftState | null;
   recentReminders: ReminderItem[];
   routines: RoutineItem[];
   routineLogs: RoutineLogItem[];
@@ -66,6 +66,8 @@ interface CaptureViewProps {
   micTriggerToken: number;
   sundayRestEnabled?: boolean;
   onCaptureSubmit: (rawText: string) => Promise<void>;
+  onUpdateDotCleanedTranscript: (nextText: string) => void;
+  onApplyDotClarificationOption: (option: string) => void;
   onToggleDotDraftSelect: (tempId: string) => void;
   onUpdateDotDraftItem: (tempId: string, patch: Partial<DotCandidateItem>) => void;
   onSaveDotDrafts: () => void;
@@ -112,8 +114,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
   weekProgress,
   monthProgress,
   lastCaptured,
-  dotDraftItems,
-  dotDraftSource,
+  dotDraft,
   recentReminders,
   routines,
   routineLogs,
@@ -123,6 +124,8 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
   micTriggerToken,
   sundayRestEnabled = true,
   onCaptureSubmit,
+  onUpdateDotCleanedTranscript,
+  onApplyDotClarificationOption,
   onToggleDotDraftSelect,
   onUpdateDotDraftItem,
   onSaveDotDrafts,
@@ -150,7 +153,17 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
   const lastMicTokenRef = useRef(micTriggerToken);
   const lastStreakTokenRef = useRef(streakPulseToken);
 
-  const recorder = useContinuousRecorder();
+  const recorder = useContinuousRecorder({
+    onTranscriptReady: (transcript) => {
+      setShowTypeInput(false);
+      setEditingTime(false);
+      void onCaptureSubmit(transcript);
+    },
+    onEmptyTranscript: () => {
+      setShowTypeInput(true);
+      setTimeout(() => inputRef.current?.focus(), 60);
+    },
+  });
   const isListening = recorder.status === 'recording';
   const isTranscribing = recorder.status === 'transcribing';
 
@@ -205,17 +218,6 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
     setShowTypeInput(false);
     setEditingTime(false);
     await onCaptureSubmit(trimmed);
-  };
-
-  const handleSubmitReviewedTranscript = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const reviewed = (recorder.reviewTranscript ?? '').trim();
-    if (!reviewed) {
-      playSound('error');
-      return;
-    }
-    recorder.clearReview();
-    await onCaptureSubmit(reviewed);
   };
 
   const greetingText = useMemo(
@@ -338,9 +340,9 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="text-base font-black text-white">
               {isListening
-                ? 'Listening until you tap Done'
-                : isTranscribing
-                ? 'Transcribing recording...'
+                ? 'Dot is listening until you tap Done'
+                : isTranscribing || isParsingOnline
+                ? 'Dot is cleaning this up for you...'
                 : 'Tap to speak'}
             </span>
             <span
@@ -348,7 +350,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-black transition ${
                 isListening
                   ? 'bg-[#C2410C] text-white'
-                  : isTranscribing
+                  : isTranscribing || isParsingOnline
                   ? 'bg-white text-[#1D4ED8]'
                   : 'bg-[#E3EDFF] text-[#1D4ED8]'
               }`}
@@ -364,17 +366,29 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   ? recorder.elapsedFormatted
                   : isTranscribing
                   ? 'Transcribing'
+                  : isParsingOnline
+                  ? 'Dot refining'
                   : 'Ready'}
               </span>
             </span>
           </div>
 
-          {/* Active Continuous Recording Panel: Running Timer, Screen Awake/Chunks, Big Done & Cancel */}
+          {/* Active Continuous Recording Panel: Dot Identity, Running Timer, Screen Awake/Chunks, Big Done & Cancel */}
           {isListening && (
             <div
               data-testid="continuous-recording-controls"
               className="w-full rounded-[18px] bg-white text-slate-900 border-2 border-[#DCE6F8] p-4 space-y-3"
             >
+              <div className="flex items-center gap-2.5">
+                <MascotAvatar mood="idle" tone="blue-on-white" className="w-9 h-9" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black text-[#172554]">Dot</p>
+                  <p className="text-[11px] font-bold text-[#1D4ED8]">
+                    Speak naturally — pause anytime. Tap Done when you finish.
+                  </p>
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#C2410C] animate-pulse" />
@@ -397,10 +411,6 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   </span>
                 </div>
               </div>
-
-              <p className="text-xs font-bold text-slate-600">
-                Pause or think as long as you need — recording stays on until you tap Done.
-              </p>
 
               {recorder.liveTranscript && (
                 <p className="rounded-[12px] bg-[#F4F8FF] border border-[#DCE6F8] px-3 py-2 text-xs font-bold text-slate-800">
@@ -437,60 +447,25 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
             </div>
           )}
 
-          {/* Transcript Review Before Saving */}
-          {recorder.status === 'idle' && recorder.reviewTranscript !== null && (
-            <form
-              data-testid="transcript-review-box"
-              onSubmit={handleSubmitReviewedTranscript}
-              className="w-full rounded-[18px] bg-white text-slate-900 border-2 border-[#DCE6F8] p-4 space-y-3"
+          {/* Dot automatic refining status (immediately after Done) */}
+          {(isTranscribing || isParsingOnline) && !isListening && (
+            <div
+              data-testid="dot-refining-status"
+              className="w-full rounded-[18px] bg-white text-slate-900 border-2 border-[#DCE6F8] px-4 py-3 flex items-center gap-3"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-black uppercase tracking-wider text-[#1D4ED8]">
-                  Review transcript before saving
-                </span>
-                <button
-                  type="button"
-                  onClick={() => recorder.clearReview()}
-                  aria-label="Discard transcript"
-                  className="text-xs font-extrabold text-slate-600 hover:text-slate-900"
-                >
-                  Discard
-                </button>
+              <MascotAvatar mood="bouncing" tone="blue-on-white" className="w-10 h-10" />
+              <div className="min-w-0">
+                <p className="text-xs font-black text-[#172554]">Dot</p>
+                <p className="text-xs font-extrabold text-[#1D4ED8]">
+                  {isTranscribing
+                    ? 'Listening to your full recording and cleaning it up...'
+                    : 'I am turning this into a clean plan for you...'}
+                </p>
               </div>
-              <textarea
-                rows={3}
-                value={recorder.reviewTranscript}
-                onChange={(e) => recorder.setReviewTranscript(e.target.value)}
-                placeholder="Edit or add details before Dot organizes your note..."
-                aria-label="Review your spoken note"
-                className="w-full rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
-              />
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="submit"
-                  data-testid="transcript-review-submit"
-                  disabled={!recorder.reviewTranscript.trim() || isParsingOnline}
-                  className="chunky-btn chunky-btn-primary flex-1 min-h-[46px] px-4 text-sm font-black inline-flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  <span>{isParsingOnline ? 'Dot is organizing...' : 'Review with Dot'}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="transcript-review-discard"
-                  onClick={() => {
-                    playSound('delete');
-                    recorder.clearReview();
-                  }}
-                  className="chunky-btn chunky-btn-soft min-h-[46px] px-4 text-xs font-black text-slate-700"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
+            </div>
           )}
 
-          {!isListening && recorder.reviewTranscript === null && (
+          {!isListening && !isTranscribing && (
             <button
               type="button"
               onClick={handleOpenTypeInstead}
@@ -504,7 +479,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
         </div>
 
         {/* Expanded Typing Capture Area (inside Hero when toggled or active) */}
-        {showTypeInput && !isListening && recorder.reviewTranscript === null && (
+        {showTypeInput && !isListening && !isTranscribing && (
           <form
             onSubmit={handleSubmit}
             className="rounded-[18px] bg-white text-slate-900 border-2 border-[#DCE6F8] p-4 space-y-3.5"
@@ -571,11 +546,12 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
       </div>
 
       {/* Dot Confirm Card (Save / Change before items are committed) */}
-      {dotDraftItems.length > 0 && (
+      {dotDraft && dotDraft.items.length > 0 && (
         <DotConfirmCard
-          items={dotDraftItems}
-          source={dotDraftSource}
+          draft={dotDraft}
           isBusy={isParsingOnline}
+          onUpdateCleanedTranscript={onUpdateDotCleanedTranscript}
+          onApplyClarificationOption={onApplyDotClarificationOption}
           onToggleSelect={onToggleDotDraftSelect}
           onUpdateItem={onUpdateDotDraftItem}
           onSaveSelected={onSaveDotDrafts}

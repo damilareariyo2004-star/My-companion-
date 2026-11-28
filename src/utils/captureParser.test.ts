@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatExactTime, parseCaptureOffline, splitRambleOffline } from './captureParser';
+import {
+  cleanSpokenDictationOffline,
+  formatExactTime,
+  interpretCaptureOffline,
+  parseCaptureOffline,
+  splitRambleOffline,
+} from './captureParser';
 
 const BASE_NOW = new Date(2026, 10, 24, 12, 30, 0, 0).getTime(); // Nov 24, 2026 12:30 PM
 
@@ -86,6 +92,39 @@ test('parses "before 3 PM" deadline with custom frequency and "anytime today"', 
   const anytimeItem = parseCaptureOffline('tidy workspace today', BASE_NOW);
   assert.equal(anytimeItem.scope, 'today');
   assert.equal(anytimeItem.todayMode, 'anytime');
+});
+
+test('cleans fillers and self-corrections keeping final intent and Dot title without inventing details', () => {
+  const cleaned = cleanSpokenDictationOffline('um uh pray at 7 no no sorry pray by 845 pm');
+  assert.equal(cleaned.cleanedText, 'Pray by 8:45 PM');
+  assert.equal(cleaned.hadCorrections, true);
+  assert.equal(cleaned.clarificationQuestion, undefined);
+
+  const interpreted = interpretCaptureOffline('um uh pray at 7 no no sorry pray by 8:45 pm', BASE_NOW);
+  assert.equal(interpreted.cleanedTranscript, 'Pray by 8:45 PM');
+  assert.equal(interpreted.items[0].title, 'Pray by 8:45 PM');
+  assert.equal(interpreted.clarificationQuestion, undefined);
+  assert.equal(interpreted.items[0].dueAtMs, new Date(2026, 10, 24, 20, 45, 0, 0).getTime());
+});
+
+test('sets 5-minute reminders and word-number frequencies without falling back to 30-minute default', () => {
+  const fiveMin = parseCaptureOffline('Remind me in five minutes to stretch', BASE_NOW);
+  assert.equal(fiveMin.dueAtMs, BASE_NOW + 5 * 60_000);
+  assert.equal(fiveMin.todayMode, 'before_time');
+  assert.equal(fiveMin.repeatFrequencyMinutes, 5);
+  assert.equal(fiveMin.title, 'Stretch');
+
+  const everyFive = parseCaptureOffline('finish slides before 3 PM every five minutes', BASE_NOW);
+  assert.equal(everyFive.repeatFrequencyMinutes, 5);
+});
+
+test('flags genuinely ambiguous times with a clarification question and stays silent when clear', () => {
+  const ambiguous = interpretCaptureOffline('pray by 8:45', BASE_NOW);
+  assert.ok(ambiguous.clarificationQuestion?.includes('8:45 AM or 8:45 PM'));
+  assert.deepEqual(ambiguous.suggestedOptions, ['8:45 AM', '8:45 PM']);
+
+  const clear = interpretCaptureOffline('pray by 8:45 PM', BASE_NOW);
+  assert.equal(clear.clarificationQuestion, undefined);
 });
 
 test('formats exact time labels for today and tomorrow', () => {

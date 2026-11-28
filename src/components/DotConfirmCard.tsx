@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Check, Pencil, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, HelpCircle, Pencil, X } from 'lucide-react';
 import type {
   BrainDumpCategory,
   DotCandidateItem,
   DotDestination,
+  DotDraftState,
   ItemType,
   RecurrenceCycle,
   ReminderMode,
@@ -14,9 +15,10 @@ import { formatExactTime } from '../utils/captureParser';
 import { MascotAvatar } from './CompanionMascot';
 
 interface DotConfirmCardProps {
-  items: DotCandidateItem[];
-  source: 'gemini' | 'rule';
+  draft: DotDraftState;
   isBusy?: boolean;
+  onUpdateCleanedTranscript: (nextText: string) => void;
+  onApplyClarificationOption?: (option: string) => void;
   onToggleSelect: (tempId: string) => void;
   onUpdateItem: (tempId: string, patch: Partial<DotCandidateItem>) => void;
   onSaveSelected: () => void;
@@ -44,6 +46,7 @@ const MODE_LABELS: Record<ReminderMode, string> = {
 };
 
 const FREQ_PRESETS = [
+  { minutes: 5, label: 'Every 5 min' },
   { minutes: 15, label: 'Every 15 min' },
   { minutes: 30, label: 'Every 30 min' },
   { minutes: 60, label: 'Every 1 hour' },
@@ -77,42 +80,53 @@ function toDateTimeLocalValue(ms: number): string {
 }
 
 export function DotConfirmCard({
-  items,
-  source,
+  draft,
   isBusy = false,
+  onUpdateCleanedTranscript,
+  onApplyClarificationOption,
   onToggleSelect,
   onUpdateItem,
   onSaveSelected,
   onDiscard,
 }: DotConfirmCardProps) {
+  const { items, rawTranscript, cleanedTranscript, dotNote, clarificationQuestion, suggestedOptions } = draft;
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showYouSaid, setShowYouSaid] = useState(false);
+  const [isEditingCleaned, setIsEditingCleaned] = useState(false);
   const [customLeadInput, setCustomLeadInput] = useState<string>('');
+  const cleanedInputRef = useRef<HTMLTextAreaElement | null>(null);
   const selectedCount = items.filter((it) => it.selected).length;
 
+  useEffect(() => {
+    setShowYouSaid(false);
+    setIsEditingCleaned(false);
+    setEditingId(null);
+  }, [rawTranscript]);
+
+  useEffect(() => {
+    if (isEditingCleaned) {
+      setTimeout(() => cleanedInputRef.current?.focus(), 20);
+    }
+  }, [isEditingCleaned]);
+
   if (items.length === 0) return null;
+
+  const hasQuestion = Boolean(clarificationQuestion && clarificationQuestion.trim());
+  const headerSubline = dotNote?.trim() || (hasQuestion ? 'I spotted one detail to confirm' : 'I cleaned this up for you');
 
   return (
     <section
       data-testid="dot-confirm-card"
       className="chunky-card border-[#93C5FD] bg-white p-4 sm:p-5 space-y-3.5"
     >
+      {/* Dot Identity Header: Dot avatar + "Dot" + short natural line */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <MascotAvatar mood="idle" tone="blue-on-white" className="w-11 h-11" />
+          <MascotAvatar mood={hasQuestion ? 'idle' : 'bouncing'} tone="blue-on-white" className="w-11 h-11" />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8]">
-                Dot Plan Review
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[11px] font-extrabold text-[#1D4ED8]">
-                <Sparkles className="w-3 h-3" />
-                {source === 'gemini' ? 'Dot AI' : 'Offline smart split'}
-              </span>
-            </div>
-            <p className="text-sm font-extrabold text-[#172554] mt-0.5">
-              {items.length > 1
-                ? `Split into ${items.length} items — tap Save or Change before adding`
-                : 'Check where Dot put this — tap Save or Change'}
+            <h2 className="text-base font-black text-[#172554] leading-tight">Dot</h2>
+            <p className="text-xs sm:text-sm font-extrabold text-[#1D4ED8] mt-0.5 break-words">
+              {headerSubline}
             </p>
           </div>
         </div>
@@ -125,6 +139,122 @@ export function DotConfirmCard({
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Block 1: "You said" (raw, collapsed by default) */}
+      <div
+        data-testid="dot-you-said-block"
+        className="rounded-2xl border-2 border-[#DCE6F8] bg-[#F8FAFF] overflow-hidden"
+      >
+        <button
+          type="button"
+          data-testid="dot-you-said-toggle"
+          aria-expanded={showYouSaid}
+          onClick={() => setShowYouSaid((v) => !v)}
+          className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EFF6FF]/60 transition"
+        >
+          <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+            You said
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1D4ED8]">
+            <span>{showYouSaid ? 'Hide' : 'Show'}</span>
+            <ChevronDown
+              className={`w-4 h-4 transition-transform duration-150 ${showYouSaid ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+        {showYouSaid && (
+          <p
+            data-testid="dot-raw-transcript"
+            className="px-3.5 pb-3 pt-0.5 text-xs font-semibold text-slate-600 break-words leading-relaxed"
+          >
+            “{rawTranscript}”
+          </p>
+        )}
+      </div>
+
+      {/* Block 2: "Dot's version" (editable, with one-tap edit) */}
+      <div
+        data-testid="dot-version-block"
+        className="rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF]/75 p-3.5 space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8]">
+            Dot&apos;s version
+          </span>
+          <button
+            type="button"
+            data-testid="dot-version-edit-btn"
+            onClick={() => setIsEditingCleaned((v) => !v)}
+            className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] bg-white text-xs font-black text-[#1D4ED8] inline-flex items-center gap-1.5 hover:bg-[#F8FAFF] transition"
+          >
+            {isEditingCleaned ? (
+              <>
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Done</span>
+              </>
+            ) : (
+              <>
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Edit</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {isEditingCleaned ? (
+          <textarea
+            ref={cleanedInputRef}
+            data-testid="dot-version-input"
+            rows={2}
+            maxLength={500}
+            value={cleanedTranscript}
+            onChange={(e) => onUpdateCleanedTranscript(e.target.value)}
+            aria-label="Edit Dot's cleaned version"
+            className="w-full rounded-xl border-2 border-[#2563EB] bg-white px-3 py-2 text-sm font-bold text-[#172554] outline-none"
+          />
+        ) : (
+          <p
+            data-testid="dot-cleaned-text"
+            onClick={() => setIsEditingCleaned(true)}
+            className="text-base font-black text-[#172554] leading-snug break-words cursor-pointer"
+          >
+            {cleanedTranscript}
+          </p>
+        )}
+      </div>
+
+      {/* Optional Clarification Prompt (ONLY when truly ambiguous) */}
+      {hasQuestion && (
+        <div
+          data-testid="dot-clarification-box"
+          className="rounded-2xl border-2 border-[#FDBA74] bg-[#FFF7ED] p-3.5 space-y-2.5"
+        >
+          <div className="flex items-start gap-2">
+            <HelpCircle className="w-4 h-4 text-[#C2410C] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-black uppercase tracking-wider text-[#C2410C]">
+                Quick check from Dot
+              </p>
+              <p className="text-sm font-extrabold text-slate-900">{clarificationQuestion}</p>
+            </div>
+          </div>
+          {Array.isArray(suggestedOptions) && suggestedOptions.length > 0 && onApplyClarificationOption && (
+            <div className="flex flex-wrap gap-2">
+              {suggestedOptions.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => onApplyClarificationOption(opt)}
+                  className="min-h-[44px] px-3.5 rounded-xl border-2 border-[#FDBA74] bg-white text-xs font-black text-[#C2410C] hover:bg-[#FFEDD5] transition"
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="space-y-2.5">
         {items.map((item) => {
@@ -214,11 +344,14 @@ export function DotConfirmCard({
                     {item.notes && (
                       <p className="mt-1 text-xs font-bold text-[#1D4ED8]">{item.notes}</p>
                     )}
-                    {item.explanation && (
-                      <p className="mt-1 text-[11px] font-semibold text-[#64748B]">
-                        {item.explanation}
-                      </p>
-                    )}
+                    {item.explanation &&
+                      !/^(?:Before |Anytime today|This week|This month|Brain Dump)/i.test(
+                        item.explanation.trim()
+                      ) && (
+                        <p className="mt-1 text-[11px] font-semibold text-[#64748B]">
+                          {item.explanation}
+                        </p>
+                      )}
                   </div>
                 </div>
 
@@ -642,6 +775,7 @@ export function DotConfirmCard({
         <button
           type="button"
           onClick={onDiscard}
+          data-testid="dot-confirm-discard"
           className="chunky-btn chunky-btn-soft min-h-[46px] px-4 text-sm font-extrabold text-slate-700"
         >
           Discard

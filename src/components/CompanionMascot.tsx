@@ -218,12 +218,12 @@ export const CompanionMascot: React.FC<CompanionMascotProps> = ({
           <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
           <span>
             {isCelebrating
-              ? 'All done!'
+              ? 'Dot · All done!'
               : isBouncing
-              ? 'Way to go!'
+              ? 'Dot · Way to go!'
               : isSleepy
-              ? 'Winding down'
-              : 'Companion tip'}
+              ? 'Dot · Winding down'
+              : 'Dot'}
           </span>
         </p>
         <p className="text-sm font-extrabold text-slate-800 leading-snug">{tip}</p>

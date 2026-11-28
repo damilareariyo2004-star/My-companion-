@@ -59,7 +59,12 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export function useContinuousRecorder() {
+interface UseContinuousRecorderOptions {
+  onTranscriptReady?: (rawTranscript: string) => void;
+  onEmptyTranscript?: () => void;
+}
+
+export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}) {
   const [status, setStatus] = useState<RecorderStatus>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [chunkCount, setChunkCount] = useState(0);
@@ -67,6 +72,11 @@ export function useContinuousRecorder() {
   const [liveTranscript, setLiveTranscript] = useState('');
   const [reviewTranscript, setReviewTranscript] = useState<string | null>(null);
   const [recorderError, setRecorderError] = useState('');
+
+  const onTranscriptReadyRef = useRef(options.onTranscriptReady);
+  onTranscriptReadyRef.current = options.onTranscriptReady;
+  const onEmptyTranscriptRef = useRef(options.onEmptyTranscript);
+  onEmptyTranscriptRef.current = options.onEmptyTranscript;
 
   const sessionIdRef = useRef<string>('');
   const isRecordingRef = useRef(false);
@@ -347,11 +357,17 @@ export function useContinuousRecorder() {
 
     setStatus('idle');
     if (finalTranscript) {
-      setReviewTranscript(finalTranscript);
       setRecorderError('');
+      if (onTranscriptReadyRef.current) {
+        setReviewTranscript(null);
+        onTranscriptReadyRef.current(finalTranscript);
+      } else {
+        setReviewTranscript(finalTranscript);
+      }
     } else {
-      setReviewTranscript('');
-      setRecorderError('No speech detected yet — type or edit what you meant before saving.');
+      setReviewTranscript(null);
+      setRecorderError('No speech detected — tap the mic again or type what you meant below.');
+      onEmptyTranscriptRef.current?.();
     }
   }, [stopTracksAndTimer]);
 

@@ -32,6 +32,9 @@ const NUMBER_WORDS: Record<string, number> = {
   'forty-five': 45,
 };
 
+const NUMBER_WORD_PATTERN =
+  '\\d+(?:\\.\\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|forty-five';
+
 const COUNTED_NOUNS =
   '(?:people|persons|friends|clients|customers|contacts|calls|emails|messages|texts|tasks|glasses|cups|pages|chapters|times|workouts|steps|invites|leads|applications)';
 
@@ -65,6 +68,173 @@ function capitalizeSentence(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) return '';
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+const CORRECTION_MARKER_REGEX =
+  /\b(?:no,?\s+no,?\s+sorry|no,?\s+sorry|wait,?\s+no|wait,?\s+actually|actually,?\s+no|sorry,?\s+i\s+meant?|i\s+meant?|scratch\s+that)\b/i;
+
+const BARE_TIME_OR_DURATION_REGEX =
+  /^(?:(?:at|by|before|until|around|in|every|for)\s+)?(?:(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?)|(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|forty-five|half(?:\s+an?)?)\s+(?:minutes?|mins?|hours?|hrs?|days?))|(?:today|tomorrow|tonight|noon|midnight))(?:\s*(?:am|pm))?$/i;
+
+function applySelfCorrections(text: string): { resolved: string; hadCorrection: boolean } {
+  let current = text;
+  let hadCorrection = false;
+
+  // Iterate left-to-right in case the user corrected themselves more than once
+  for (let i = 0; i < 4; i++) {
+    const m = current.match(CORRECTION_MARKER_REGEX);
+    if (!m || m.index === undefined) break;
+    hadCorrection = true;
+
+    const before = current.slice(0, m.index).replace(/[,.\-:\s]+$/, '').trim();
+    const after = current
+      .slice(m.index + m[0].length)
+      .replace(/^[,.\-:\s]+/, '')
+      .trim();
+
+    if (!after) {
+      current = before;
+      continue;
+    }
+
+    if (BARE_TIME_OR_DURATION_REGEX.test(after) && before) {
+      // Replace just the trailing time/duration phrase inside `before`, keeping the task intact
+      const replacedTime = before
+        .replace(
+          /\s*(?:\b(?:at|by|before|until|around)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?|\bin\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|forty-five|half(?:\s+an?)?)\s+(?:minutes?|mins?|hours?|hrs?|days?)|\b(?:today|tomorrow|tonight|noon|midnight))\s*$/i,
+          ''
+        )
+        .trim();
+      const base = replacedTime || before;
+      const needsPreposition =
+        /^\d{1,2}(?::\d{2})?\s*(?:am|pm)?$/i.test(after) &&
+        !/\b(?:at|by|before|until)\s*$/i.test(base);
+      const prepositionMatch = before.match(/\b(at|by|before|until)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s*$/i);
+      const prep = prepositionMatch ? `${prepositionMatch[1]} ` : 'at ';
+      current = `${base}${needsPreposition ? ` ${prep}` : ' '}${after}`.replace(/\s{2,}/g, ' ').trim();
+    } else {
+      // Full clause restart: preserve a leading "remind me to" / "i need to" only if `after` lacks one and needs context
+      const leadMatch = before.match(
+        /^(?:(?:please|hey\s+dot|dot)\s+)?(remind me(?:\s+(?:in\s+\S+\s+\S+|to))?|i\s+(?:need|have|want)\s+to)\b/i
+      );
+      const afterHasVerbCue =
+        /^(?:remind me|i\s+(?:need|have|want)|pray|call|email|text|send|buy|finish|do|check|take|meet|pay|give|book|schedule|write|read|clean|study|work|reach|stretch|drink|go|get|make|review|prepare)\b/i.test(
+          after
+        );
+      if (leadMatch && !afterHasVerbCue && !/^(?:to|in|at|by|before)\b/i.test(after)) {
+        current = `${leadMatch[1]} ${after}`.trim();
+      } else {
+        current = after;
+      }
+    }
+  }
+
+  return { resolved: current, hadCorrection };
+}
+
+/**
+ * Cleans messy spoken dictation into clear natural English while keeping the user's FINAL intent
+ * and flagging genuinely ambiguous times or numbers.
+ */
+export function cleanSpokenDictationOffline(rawInput: string): import('../types/companion').CleanedDictationResult {
+  const rawText = rawInput.trim();
+  if (!rawText) {
+    return { rawText: '', cleanedText: '', hadCorrections: false };
+  }
+
+  let working = rawText
+    // Normalize spoken a.m. / p.m.
+    .replace(/\b([ap])\.?\s*m\.?\b/gi, (_, ap: string) => ap.toUpperCase() + 'M')
+    // Fix spaced or unpunctuated speech-to-text times like "8 45 pm" or "845 pm"
+    .replace(/\b(1[0-2]|[1-9])\s+(\d{2})\s*(AM|PM)\b/gi, (_, h: string, min: string, ap: string) => {
+      const mNum = parseInt(min, 10);
+      return mNum <= 59 ? `${h}:${min} ${ap.toUpperCase()}` : `${h} ${min} ${ap.toUpperCase()}`;
+    })
+    .replace(/\b(1[0-2]|[1-9])([0-5]\d)\s*(AM|PM)\b/gi, (_, h: string, min: string, ap: string) => {
+      return `${h}:${min} ${ap.toUpperCase()}`;
+    })
+    // Normalize 8:45pm -> 8:45 PM
+    .replace(/\b(\d{1,2}(?::\d{2})?)\s*(AM|PM)\b/gi, (_, t: string, ap: string) => `${t} ${ap.toUpperCase()}`);
+
+  // Strip hesitation fillers
+  working = working
+    .replace(/\b(?:um+|uh+|er+|ah+|hmm+|you know|sort of|kind of|basically|literally)\b/gi, ' ')
+    .replace(/(?:,\s*like\s*,|^\s*like\s+|\blike\s+(?=(?:um|uh|at|in|to|tomorrow|today|tonight|maybe)\b))/gi, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  // Resolve self-corrections keeping final intent
+  const { resolved, hadCorrection } = applySelfCorrections(working);
+  working = resolved;
+
+  // Strip accidental leading/trailing fillers and consecutive repeated words ("pray pray" -> "pray")
+  working = working
+    .replace(/^(?:so|well|okay|ok|hey\s+dot|dot)[,:\s]+/i, '')
+    .replace(/\b([a-z]{1,16})\s+\1\b/gi, '$1')
+    .replace(/\s+([,.;!?])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[,.\-:\s]+/, '')
+    .trim();
+
+  // Turn "five minutes" -> "5 minutes" for crisp display when paired with time/frequency cues
+  working = working.replace(
+    new RegExp(`\\b(in|every)\\s+(${NUMBER_WORD_PATTERN})\\s+(minutes?|mins?|hours?|hrs?)\\b`, 'gi'),
+    (full, prep: string, numTok: string, unit: string) => {
+      const qty = parseQuantity(numTok);
+      if (qty === null) return full;
+      const lowerUnit = unit.toLowerCase().startsWith('h')
+        ? qty === 1
+          ? 'hour'
+          : 'hours'
+        : qty === 1
+        ? 'minute'
+        : 'minutes';
+      return `${prep.toLowerCase()} ${qty} ${lowerUnit}`;
+    }
+  );
+
+  // Strip wrapper "remind me to X" -> clean natural English if followed by a clear action verb and no duration prefix
+  let displayClean = working;
+  if (/^(?:please\s+)?(?:remind me to|remember to|don'?t forget to|set a reminder to)\s+/i.test(displayClean)) {
+    displayClean = displayClean.replace(
+      /^(?:please\s+)?(?:remind me to|remember to|don'?t forget to|set a reminder to)\s+/i,
+      ''
+    );
+  }
+  displayClean = capitalizeSentence(displayClean || working || rawText);
+
+  // Detect genuine uncertainty (never ask questions unless truly ambiguous)
+  let clarificationQuestion: string | undefined;
+  let suggestedOptions: string[] | undefined;
+
+  const choiceMatch = displayClean.match(
+    new RegExp(`\\b(${NUMBER_WORD_PATTERN})\\s+or\\s+(${NUMBER_WORD_PATTERN})(?:\\s*(AM|PM|minutes?|mins?|hours?|hrs?))?\\b`, 'i')
+  );
+  if (choiceMatch) {
+    const optA = `${choiceMatch[1]}${choiceMatch[3] ? ` ${choiceMatch[3]}` : ''}`.trim();
+    const optB = `${choiceMatch[2]}${choiceMatch[3] ? ` ${choiceMatch[3]}` : ''}`.trim();
+    clarificationQuestion = `Which one did you mean: ${optA} or ${optB}?`;
+    suggestedOptions = [optA, optB];
+  } else {
+    const bareClockMatch = displayClean.match(
+      /\b(?:at|by|before|until)\s+(1[0-2]|[1-9])(?::([0-5]\d))?(?!:\d)(?!\s*(?:AM|PM|am|pm|o'?clock))\b/i
+    );
+    const hasDaypartHint = /\b(morning|afternoon|evening|night|tonight|noon|midnight)\b/i.test(displayClean);
+    if (bareClockMatch && !hasDaypartHint) {
+      const hr = bareClockMatch[1];
+      const minPart = bareClockMatch[2] ? `:${bareClockMatch[2]}` : ':00';
+      clarificationQuestion = `Did you mean ${hr}${minPart} AM or ${hr}${minPart} PM?`;
+      suggestedOptions = [`${hr}${minPart} AM`, `${hr}${minPart} PM`];
+    }
+  }
+
+  return {
+    rawText,
+    cleanedText: displayClean,
+    hadCorrections: hadCorrection || displayClean.toLowerCase() !== rawText.toLowerCase(),
+    clarificationQuestion,
+    suggestedOptions,
+  };
 }
 
 function cleanTaskTitle(rawText: string, matchedPhrases: string[]): string {
@@ -106,7 +276,10 @@ function extractRepeatFrequencyMinutes(text: string): {
     return { minutes: 30, matchedPhrase: halfHr[0] };
   }
   const everyUnit = text.match(
-    /\bevery\s+(\d+|one|two|three|four|fifteen|twenty|thirty|forty-five)?\s*(minutes?|mins?|m|hours?|hrs?|hr)\b/i
+    new RegExp(
+      `\\bevery\\s+(${NUMBER_WORD_PATTERN})?\\s*(minutes?|mins?|m|hours?|hrs?|hr)\\b`,
+      'i'
+    )
   );
   if (everyUnit) {
     const rawQty = everyUnit[1];
@@ -224,7 +397,8 @@ function detectPlanAhead(lower: string, recurrence: RecurrenceCycle): {
  * dayparts, scopes (today/week/month), item types, and reminder modes.
  */
 export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()): ParsedCaptureResult {
-  const text = rawInput.trim();
+  const preCleaned = cleanSpokenDictationOffline(rawInput);
+  const text = (preCleaned.cleanedText || rawInput).trim();
   const lower = text.toLowerCase();
   const isVital = /\b(vital|urgent|important|must|priority|critical)\b/i.test(lower);
 
@@ -232,6 +406,7 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
   let dueAtMs: number | null = null;
   let confidence: 'high' | 'low' = 'low';
   let hasDeadlineCue = false;
+  let relativeMinutes: number | null = null;
 
   const freqExtract = extractRepeatFrequencyMinutes(text);
   if (freqExtract.matchedPhrase) {
@@ -242,14 +417,15 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
   const halfHourMatch = text.match(/\bin\s+(?:a\s+)?half\s+(?:an\s+)?hour\b/i);
   if (halfHourMatch) {
     dueAtMs = nowMs + 30 * 60_000;
+    relativeMinutes = 30;
     matchedPhrases.push(halfHourMatch[0]);
     confidence = 'high';
   }
 
-  // 2. Relative durations: "in 1 hour", "in 45 minutes", "in 2 days", "in two hours"
+  // 2. Relative durations: "in 1 hour", "in 45 minutes", "in five minutes", "in 2 days"
   if (dueAtMs === null) {
     const relMatch = text.match(
-      /\bin\s+(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|forty-five)\s+(minutes?|mins?|hours?|hrs?|days?)\b/i
+      new RegExp(`\\bin\\s+(${NUMBER_WORD_PATTERN})\\s+(minutes?|mins?|hours?|hrs?|days?)\\b`, 'i')
     );
     if (relMatch) {
       const qty = parseQuantity(relMatch[1]);
@@ -259,6 +435,11 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
         if (unit.startsWith('h')) multiplier = 3_600_000;
         else if (unit.startsWith('d')) multiplier = 86_400_000;
         dueAtMs = nowMs + Math.round(qty * multiplier);
+        if (unit.startsWith('m')) {
+          relativeMinutes = Math.round(qty);
+        } else if (unit.startsWith('h')) {
+          relativeMinutes = Math.round(qty * 60);
+        }
         matchedPhrases.push(relMatch[0]);
         confidence = 'high';
       }
@@ -285,20 +466,21 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
         target.setHours(hour, parsed.minute, 0, 0);
         dueAtMs = target.getTime();
         matchedPhrases.push(dayTimeMatch[0]);
-        confidence = 'high';
+        confidence = dayTimeMatch[4] || parsed.hour >= 13 ? 'high' : 'low';
       }
     }
   }
 
-  // 3b. Explicit deadline: "before 3 PM", "by 5:30pm", "until noon", "before 15:00"
+  // 3b. Explicit deadline: "before 3 PM", "by 5:30pm", "until noon", "before 15:00", or bare "by 8:45"
   if (dueAtMs === null) {
     const deadlineMatch = text.match(
-      /\b(?:before|by|until|due\s+by)\s+(?:(noon|midnight)|(\d{1,2})(?::(\d{2}))?\s*(am|pm)|(\d{1,2}):(\d{2}))\b/i
+      /\b(?:before|by|until|due\s+by)\s+(?:(noon|midnight)|(\d{1,2})(?::(\d{2}))?\s*(am|pm)|(\d{1,2}):(\d{2})|(\d{1,2}))\b/i
     );
     if (deadlineMatch) {
       let hour = 12;
       let minute = 0;
       let valid = false;
+      let isAmbiguousBare = false;
       if (deadlineMatch[1]) {
         const word = deadlineMatch[1].toLowerCase();
         hour = word === 'midnight' ? 23 : 12;
@@ -317,36 +499,60 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
           hour = parsed.hour;
           minute = parsed.minute;
           valid = true;
+          if (hour >= 1 && hour <= 12) isAmbiguousBare = true;
+        }
+      } else if (deadlineMatch[7]) {
+        const parsed = parseClockTime(deadlineMatch[7], undefined, undefined);
+        if (parsed) {
+          hour = parsed.hour;
+          minute = parsed.minute;
+          valid = true;
+          if (hour >= 1 && hour <= 12) isAmbiguousBare = true;
         }
       }
       if (valid) {
         const target = new Date(nowMs);
-        target.setHours(hour, minute, 0, 0);
+        if (isAmbiguousBare && hour >= 1 && hour <= 11) {
+          target.setHours(hour, minute, 0, 0);
+          if (target.getTime() <= nowMs) {
+            target.setHours(hour + 12, minute, 0, 0);
+          }
+        } else {
+          target.setHours(hour, minute, 0, 0);
+        }
         if (target.getTime() <= nowMs && !/\btoday\b/i.test(lower)) {
           target.setDate(target.getDate() + 1);
         }
         dueAtMs = target.getTime();
         matchedPhrases.push(deadlineMatch[0]);
         hasDeadlineCue = true;
-        confidence = 'high';
+        confidence = isAmbiguousBare ? 'low' : 'high';
       }
     }
   }
 
-  // 4. Standalone clock time: "at 7am", "at 6:30 pm", "at 16:00"
+  // 4. Standalone clock time: "at 7am", "at 6:30 pm", "at 16:00", or bare "at 8"
   if (dueAtMs === null) {
     const timeOnlyMatch = text.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
-    if (timeOnlyMatch && (timeOnlyMatch[3] || timeOnlyMatch[2])) {
+    if (timeOnlyMatch) {
       const parsed = parseClockTime(timeOnlyMatch[1], timeOnlyMatch[2], timeOnlyMatch[3]);
       if (parsed) {
         const target = new Date(nowMs);
-        target.setHours(parsed.hour, parsed.minute, 0, 0);
+        let hour = parsed.hour;
+        const isAmbiguousBare = !timeOnlyMatch[3] && hour >= 1 && hour <= 12;
+        if (isAmbiguousBare && hour <= 11) {
+          target.setHours(hour, parsed.minute, 0, 0);
+          if (target.getTime() <= nowMs) {
+            hour += 12;
+          }
+        }
+        target.setHours(hour, parsed.minute, 0, 0);
         if (target.getTime() <= nowMs) {
           target.setDate(target.getDate() + 1);
         }
         dueAtMs = target.getTime();
         matchedPhrases.push(timeOnlyMatch[0]);
-        confidence = 'high';
+        confidence = isAmbiguousBare ? 'low' : 'high';
       }
     }
   }
@@ -407,7 +613,13 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
   if (scope === 'today') {
     if ((hasDeadlineCue || (hasExplicitClockOrRelTime && !hasAnytimeCue)) && itemType !== 'counted') {
       todayMode = 'before_time';
-      repeatFrequencyMinutes = repeatFrequencyMinutes ?? 30;
+      if (repeatFrequencyMinutes === undefined) {
+        if (relativeMinutes !== null && relativeMinutes >= 5 && relativeMinutes < 30) {
+          repeatFrequencyMinutes = relativeMinutes;
+        } else {
+          repeatFrequencyMinutes = 30;
+        }
+      }
     } else {
       todayMode = 'anytime';
     }
@@ -506,15 +718,15 @@ function inferBrainDumpCategory(lower: string): BrainDumpCategory | null {
 
 /**
  * Offline fallback for Dot voice ramble interpreter.
- * Splits multi-thought notes on sentence/clause boundaries and returns draft items
- * ready for the user's Confirm Card (Save / Change) before saving.
- * Any unclear thought with no explicit Today/clock time, Week, or Month cue defaults to Brain Dump.
+ * Cleans filler & self-corrections first, splits multi-thought notes on sentence/clause boundaries,
+ * and returns draft items ready for Dot's review card before saving.
  */
 export function splitRambleOffline(
   rawInput: string,
   nowMs: number = Date.now()
 ): DotCandidateItem[] {
-  const cleaned = rawInput.trim();
+  const preCleaned = cleanSpokenDictationOffline(rawInput);
+  const cleaned = preCleaned.cleanedText.trim();
   if (!cleaned) return [];
 
   const clauses = cleaned
@@ -578,11 +790,23 @@ export function splitRambleOffline(
       hints.push(`Repeating (${parsed.recurrence || 'daily'})`);
     }
 
+    // For a single clean deadline/reminder phrase (like "Pray by 8:45 PM"), prefer Dot's natural cleaned phrasing if concise
+    const conciseNatural =
+      pieces.length === 1 &&
+      piece.length <= 64 &&
+      !/[;,]/.test(piece) &&
+      !/\b(?:remind me|don'?t forget|set a reminder|every \d|every (?:one|two|three|four|five|ten|fifteen|twenty|thirty))\b/i.test(
+        piece
+      ) &&
+      /\b(?:by|before|at)\s+\d{1,2}/i.test(piece)
+        ? capitalizeSentence(piece)
+        : undefined;
+
     return {
       tempId: `dot_${nowMs}_${idx}`,
       destination,
       brainDumpCategory,
-      title: parsed.title || capitalizeSentence(piece),
+      title: conciseNatural || parsed.title || capitalizeSentence(piece),
       todayMode,
       repeatFrequencyMinutes,
       itemType,
@@ -596,9 +820,30 @@ export function splitRambleOffline(
       isVital: parsed.isVital,
       notes: parsed.notes,
       explanation: hints.join(' · '),
+      uncertainReason: preCleaned.clarificationQuestion,
       selected: true,
     };
   });
+}
+
+export function interpretCaptureOffline(
+  rawInput: string,
+  nowMs: number = Date.now()
+): import('../types/companion').DotDraftState {
+  const cleaned = cleanSpokenDictationOffline(rawInput);
+  const items = splitRambleOffline(cleaned.cleanedText || rawInput, nowMs);
+  const dotNote = cleaned.clarificationQuestion
+    ? 'I picked the most likely time — please check'
+    : 'I cleaned this up for you';
+  return {
+    rawTranscript: cleaned.rawText,
+    cleanedTranscript: cleaned.cleanedText || rawInput.trim(),
+    dotNote,
+    clarificationQuestion: cleaned.clarificationQuestion,
+    suggestedOptions: cleaned.suggestedOptions,
+    items,
+    source: 'rule',
+  };
 }
 
 export function formatExactTime(ms: number, nowMs: number = Date.now()): string {

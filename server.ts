@@ -965,7 +965,7 @@ async function startServer() {
     }
   });
 
-  // --- Dot AI Interpreter (multi-item ramble splitter + scopes + types + privacy guard) ---
+  // --- Dot AI Interpreter (personal assistant cleaner + multi-item splitter + privacy guard) ---
   app.post('/api/dot-interpret', async (req: Request, res: Response) => {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     const isGratitude = req.body?.isGratitude === true;
@@ -975,6 +975,8 @@ async function startServer() {
       return;
     }
 
+    const rawUserName = typeof req.body?.userName === 'string' ? req.body.userName.trim() : '';
+    const userName = rawUserName.split(/\s+/)[0]?.slice(0, 40) || 'the user';
     const nowIso = typeof req.body?.nowIso === 'string' ? req.body.nowIso : new Date().toISOString();
     const localTimeString = typeof req.body?.localTimeString === 'string' ? req.body.localTimeString : nowIso;
     const timezoneOffsetMinutes = Number(req.body?.timezoneOffsetMinutes ?? 0);
@@ -1000,22 +1002,41 @@ async function startServer() {
         },
       });
 
+      const dotCorePersona = `You are Dot, ${userName}'s personal assistant. You turn messy spoken dictation into clean, accurate English and structured plans. Keep the user's final intent, drop false starts and corrections, never invent details, and flag anything uncertain.`;
+
       const runInterpret = () =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
           contents: [
             `Current UTC time: ${nowIso}`,
             `User local time: ${localTimeString} (UTC offset minutes: ${timezoneOffsetMinutes})`,
-            `User note or voice ramble: "${text}"`,
+            `Raw user dictation or note: "${text}"`,
           ].join('\n'),
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            systemInstruction:
-              'You are Dot, a warm planning assistant in Companion. Split the user note or voice ramble into 1 to 8 concrete actionable items. STRICT SCOPE RULES: File items ONLY in the scope explicitly mentioned ("today", "week", "month"). Anything unclear with no explicit Today/clock time, Week, or Month cue MUST go to destination "brain_dump" (brainDumpCategory "unsorted" or matching card: "top_priority", "top3", "contact", "schedule", "learn", "create", "quick", "self_care"). For "today" items set todayMode: "before_time" when a specific deadline or clock time is given (e.g. "before 3 PM", "at 4pm") and ALWAYS set repeatFrequencyMinutes to the spoken interval (e.g. 15 for "every 15 minutes", 60 for "every hour", default 30), OR todayMode: "anytime" when no clock deadline is mentioned. Set itemType ("one_off", "repeating", "counted" -> targetCount, or "plan_ahead" for payments/gifts/renewals -> leadDaysBefore=5 and leadTimesDays=[5,2,0]). Include recurrence, reminderMode, dueAtIso, isVital, notes, and a brief explanation.',
+            systemInstruction: [
+              dotCorePersona,
+              '',
+              'OUTPUT REQUIREMENTS:',
+              '1. cleanedTranscript: Rewrite the raw dictation into clear, natural English keeping ONLY the final intent (e.g. "Pray by 8:45 PM", "Call Sarah in 5 minutes"). Drop fillers ("um", "uh", "like"), stutters, and self-corrections ("no no sorry", "wait actually"). Fix obvious speech-to-text errors (e.g. "8 45 pm" -> "8:45 PM"). NEVER add details the user did not say.',
+              '2. dotNote: A warm short 1-line note from Dot such as "I cleaned this up for you" when clear, or "I picked the most likely time — please check" if flagging something uncertain.',
+              '3. clarificationQuestion & suggestedOptions: Leave clarificationQuestion as "" (empty) and suggestedOptions as [] whenever intent is clear. ONLY ask ONE brief question when a time, date, or number is truly ambiguous (e.g. bare "at 8" with no AM/PM or conflicting numbers without a clear correction).',
+              '4. items (1 to 8 concrete items): Every item title MUST come from your cleaned natural English (e.g. "Pray by 8:45 PM"), NEVER the raw transcript.',
+              '5. STRICT SCOPE RULES: File items ONLY in the scope explicitly mentioned ("today", "week", "month"). Unclear thoughts with no explicit Today/clock time, Week, or Month cue MUST go to destination "brain_dump" (brainDumpCategory: "unsorted", "top_priority", "top3", "contact", "schedule", "learn", "create", "quick", or "self_care").',
+              '6. TIMING & FREQUENCY: For "today" items set todayMode: "before_time" when a specific time, deadline ("before 3 PM", "by 8:45 PM"), or relative offset ("in 5 minutes") is spoken, OR "anytime" when no time is mentioned. If the user states a frequency ("every 5 minutes", "every five minutes", "every 15 min", "every hour"), set repeatFrequencyMinutes to that exact number. If the user asks for a short relative reminder ("Remind me in five minutes"), set dueAtIso to exactly 5 minutes from now AND set repeatFrequencyMinutes to 5 (never force the 30-minute default over a spoken 5-minute reminder). Only default repeatFrequencyMinutes to 30 for deadlines like "before 3 PM" with no custom interval.',
+              '7. Set itemType ("one_off", "repeating", "counted" -> targetCount, or "plan_ahead" -> leadDaysBefore=5, leadTimesDays=[5,2,0]), recurrence, reminderMode, dueAtIso, isVital, notes, and brief explanation.',
+            ].join('\n'),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
+                cleanedTranscript: { type: Type.STRING },
+                dotNote: { type: Type.STRING },
+                clarificationQuestion: { type: Type.STRING },
+                suggestedOptions: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
                 items: {
                   type: Type.ARRAY,
                   items: {
@@ -1067,12 +1088,13 @@ async function startServer() {
                       isVital: { type: Type.BOOLEAN },
                       notes: { type: Type.STRING },
                       explanation: { type: Type.STRING },
+                      uncertainReason: { type: Type.STRING },
                     },
                     required: ['destination', 'title', 'itemType', 'recurrence', 'reminderMode', 'dueAtIso', 'isVital', 'explanation'],
                   },
                 },
               },
-              required: ['items'],
+              required: ['cleanedTranscript', 'dotNote', 'items'],
             },
           },
         });
@@ -1092,6 +1114,10 @@ async function startServer() {
       }
 
       const parsed = JSON.parse(rawJson) as {
+        cleanedTranscript?: string;
+        dotNote?: string;
+        clarificationQuestion?: string;
+        suggestedOptions?: string[];
         items?: Array<{
           destination?: string;
           brainDumpCategory?: string;
@@ -1108,6 +1134,7 @@ async function startServer() {
           isVital?: boolean;
           notes?: string;
           explanation?: string;
+          uncertainReason?: string;
         }>;
       };
 
@@ -1127,25 +1154,72 @@ async function startServer() {
         'self_care',
       ]);
 
-      const explicitFreqMatch = text.match(/\bevery\s+(\d{1,3})\s*(min(?:ute)?s?|hrs?|hours?)\b/i);
-      const explicitFreqMin = explicitFreqMatch
-        ? Math.min(
-            1440,
-            Math.max(
-              5,
-              parseInt(explicitFreqMatch[1], 10) *
-                (/^h/i.test(explicitFreqMatch[2]) ? 60 : 1)
-            )
-          )
-        : undefined;
+      const wordNums: Record<string, number> = {
+        a: 1,
+        an: 1,
+        one: 1,
+        two: 2,
+        three: 3,
+        four: 4,
+        five: 5,
+        six: 6,
+        seven: 7,
+        eight: 8,
+        nine: 9,
+        ten: 10,
+        twelve: 12,
+        fifteen: 15,
+        twenty: 20,
+        thirty: 30,
+        forty: 40,
+        'forty-five': 45,
+      };
+      const numPattern =
+        '\\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|forty-five';
+      const parseQty = (tok: string): number | null => {
+        const lowerTok = tok.trim().toLowerCase();
+        if (/^\d+$/.test(lowerTok)) return parseInt(lowerTok, 10);
+        return wordNums[lowerTok] ?? null;
+      };
 
-      const nowMs = Date.now();
+      const cleanedTranscriptText =
+        typeof parsed.cleanedTranscript === 'string' && parsed.cleanedTranscript.trim()
+          ? parsed.cleanedTranscript.trim().slice(0, 500)
+          : text.slice(0, 500);
+
+      const freqSourceText = `${cleanedTranscriptText} ${text}`;
+      const explicitFreqMatch = freqSourceText.match(
+        new RegExp(`\\bevery\\s+(${numPattern})\\s*(min(?:ute)?s?|hrs?|hours?)\\b`, 'i')
+      );
+      const explicitFreqQty = explicitFreqMatch ? parseQty(explicitFreqMatch[1]) : null;
+      const explicitFreqMin =
+        explicitFreqMatch && explicitFreqQty !== null
+          ? Math.min(
+              1440,
+              Math.max(5, explicitFreqQty * (/^h/i.test(explicitFreqMatch[2]) ? 60 : 1))
+            )
+          : undefined;
+
+      const explicitRelMatch = cleanedTranscriptText.match(
+        new RegExp(`\\bin\\s+(${numPattern})\\s*(minutes?|mins?)\\b`, 'i')
+      );
+      const explicitRelQty = explicitRelMatch ? parseQty(explicitRelMatch[1]) : null;
+      const explicitRelMin =
+        explicitRelQty !== null && explicitRelQty >= 5 && explicitRelQty < 30
+          ? explicitRelQty
+          : undefined;
+
+      const baseNowParsed = Date.parse(nowIso);
+      const nowMs = Number.isFinite(baseNowParsed) ? baseNowParsed : Date.now();
       const items = (Array.isArray(parsed.items) ? parsed.items : [])
         .slice(0, 8)
         .filter((it) => typeof it.title === 'string' && it.title.trim().length > 0)
         .map((it, idx) => {
           const parsedDue = Date.parse(it.dueAtIso ?? '');
-          const dueAtMs = Number.isFinite(parsedDue) ? parsedDue : nowMs + 3_600_000;
+          let dueAtMs = Number.isFinite(parsedDue) ? parsedDue : nowMs + 3_600_000;
+          if (idx === 0 && explicitRelMin !== undefined && Math.abs(dueAtMs - (nowMs + explicitRelMin * 60_000)) > 120_000) {
+            dueAtMs = nowMs + explicitRelMin * 60_000;
+          }
           const destination = validDestinations.has(it.destination ?? '') ? it.destination! : 'brain_dump';
           const itemType = validTypes.has(it.itemType ?? '') ? it.itemType! : 'one_off';
           const recurrence = validRecurrences.has(it.recurrence ?? '') ? it.recurrence! : 'none';
@@ -1156,12 +1230,16 @@ async function startServer() {
                 ? 'before_time'
                 : 'anytime'
               : undefined;
+          const aiFreq =
+            typeof it.repeatFrequencyMinutes === 'number' && Number.isFinite(it.repeatFrequencyMinutes)
+              ? Math.min(1440, Math.max(5, Math.round(it.repeatFrequencyMinutes)))
+              : undefined;
           const repeatFrequencyMinutes =
             todayMode === 'before_time'
               ? explicitFreqMin ??
-                (typeof it.repeatFrequencyMinutes === 'number' && Number.isFinite(it.repeatFrequencyMinutes)
-                  ? Math.min(1440, Math.max(5, Math.round(it.repeatFrequencyMinutes)))
-                  : 30)
+                (explicitRelMin !== undefined && (aiFreq === undefined || aiFreq === 30)
+                  ? explicitRelMin
+                  : aiFreq ?? 30)
               : undefined;
           const brainDumpCategory =
             destination === 'brain_dump'
@@ -1209,7 +1287,11 @@ async function startServer() {
             dueAtIso: new Date(dueAtMs).toISOString(),
             isVital: Boolean(it.isVital),
             notes: typeof it.notes === 'string' && it.notes.trim() ? it.notes.trim().slice(0, 300) : undefined,
-            explanation: (it.explanation ?? 'Interpreted by Dot').slice(0, 140),
+            explanation: (it.explanation ?? 'Cleaned by Dot').slice(0, 140),
+            uncertainReason:
+              typeof it.uncertainReason === 'string' && it.uncertainReason.trim()
+                ? it.uncertainReason.trim().slice(0, 180)
+                : undefined,
             selected: true,
           };
         });
@@ -1219,9 +1301,38 @@ async function startServer() {
         return;
       }
 
-      res.json({ items, source: 'gemini' });
+      const clarificationQuestion =
+        typeof parsed.clarificationQuestion === 'string' && parsed.clarificationQuestion.trim()
+          ? parsed.clarificationQuestion.trim().slice(0, 200)
+          : undefined;
+      const suggestedOptions = Array.isArray(parsed.suggestedOptions)
+        ? parsed.suggestedOptions
+            .filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
+            .map((o) => o.trim().slice(0, 40))
+            .slice(0, 3)
+        : undefined;
+      const dotNote =
+        typeof parsed.dotNote === 'string' && parsed.dotNote.trim()
+          ? parsed.dotNote.trim().slice(0, 140)
+          : clarificationQuestion
+          ? 'I picked the most likely reading — please confirm'
+          : 'I cleaned this up for you';
+
+      res.json({
+        rawTranscript: text,
+        cleanedTranscript: cleanedTranscriptText,
+        dotNote,
+        clarificationQuestion,
+        suggestedOptions,
+        items,
+        source: 'gemini',
+      });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Dot AI request failed';
+      if (message.includes('429') || message.includes('RESOURCE_EXHAUSTED') || message.includes('quota')) {
+        res.json({ fallback: true, source: 'rule' });
+        return;
+      }
       res.status(502).json({ error: message });
     }
   });

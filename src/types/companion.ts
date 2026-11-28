@@ -216,7 +216,26 @@ export interface DotCandidateItem {
   isVital: boolean;
   notes?: string;
   explanation?: string;
+  uncertainReason?: string;
   selected: boolean;
+}
+
+export interface CleanedDictationResult {
+  rawText: string;
+  cleanedText: string;
+  hadCorrections: boolean;
+  clarificationQuestion?: string;
+  suggestedOptions?: string[];
+}
+
+export interface DotDraftState {
+  rawTranscript: string;
+  cleanedTranscript: string;
+  dotNote: string;
+  clarificationQuestion?: string;
+  suggestedOptions?: string[];
+  items: DotCandidateItem[];
+  source: 'gemini' | 'rule';
 }
 
 export interface NextReminderPreviewItem {

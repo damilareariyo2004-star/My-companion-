@@ -1013,10 +1013,10 @@ export function getHomeHeroGreeting(
   const prefix = cleanName ? `${part}, ${cleanName}!` : `${part}!`;
 
   if (remainingCount <= 0) {
-    return `${prefix} You are all caught up today.`;
+    return `Dot: ${prefix} You are all caught up today.`;
   }
   const thingWord = remainingCount === 1 ? 'thing' : 'things';
-  return `${prefix} You have ${remainingCount} ${thingWord} today.`;
+  return `Dot: ${prefix} You have ${remainingCount} ${thingWord} today.`;
 }
 
 export interface NextUpEntry {

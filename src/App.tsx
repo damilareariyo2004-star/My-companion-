@@ -60,6 +60,7 @@ import type {
   BrainDumpItem,
   Challenge30State,
   DotCandidateItem,
+  DotDraftState,
   ItemScope,
   ItemType,
   MoodLevel,
@@ -73,7 +74,11 @@ import type {
   UserPreferences,
   WeekGoalItem,
 } from './types/companion';
-import { formatExactTime, parseCaptureOffline, splitRambleOffline } from './utils/captureParser';
+import {
+  formatExactTime,
+  interpretCaptureOffline,
+  parseCaptureOffline,
+} from './utils/captureParser';
 import {
   ROUTINE_COLORS,
   buildMorningBriefingSummary,
@@ -151,10 +156,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [isParsingOnline, setIsParsingOnline] = useState(false);
-  const [dotDraftState, setDotDraftState] = useState<{
-    items: DotCandidateItem[];
-    source: 'gemini' | 'rule';
-  } | null>(null);
+  const [dotDraftState, setDotDraftState] = useState<DotDraftState | null>(null);
   const [lastCaptured, setLastCaptured] = useState<ReminderItem | null>(null);
   const [activeTestPromptId, setActiveTestPromptId] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
@@ -1261,8 +1263,7 @@ export default function App() {
     if (!cleanText) return;
     const now = Date.now();
 
-    let draftItems = splitRambleOffline(cleanText, now);
-    let source: 'gemini' | 'rule' = 'rule';
+    let draftState = interpretCaptureOffline(cleanText, now);
 
     if (isOnline && shouldAllowAiForContent('capture', stateRef.current.preferences.aiAllowGratitude)) {
       setIsParsingOnline(true);
@@ -1275,6 +1276,7 @@ export default function App() {
           signal: controller.signal,
           body: JSON.stringify({
             text: cleanText,
+            userName: user?.displayName ?? '',
             nowIso: new Date(now).toISOString(),
             localTimeString: new Date(now).toString(),
             timezoneOffsetMinutes: new Date().getTimezoneOffset(),
@@ -1284,53 +1286,132 @@ export default function App() {
         });
         if (resp.ok) {
           const aiData = (await resp.json()) as {
+            rawTranscript?: string;
+            cleanedTranscript?: string;
+            dotNote?: string;
+            clarificationQuestion?: string;
+            suggestedOptions?: string[];
             source?: 'gemini' | 'rule';
             items?: DotCandidateItem[];
           };
           if (Array.isArray(aiData.items) && aiData.items.length > 0) {
-            draftItems = aiData.items;
-            source = aiData.source === 'gemini' ? 'gemini' : 'rule';
+            const cleanedFromAi =
+              typeof aiData.cleanedTranscript === 'string' && aiData.cleanedTranscript.trim()
+                ? aiData.cleanedTranscript.trim()
+                : draftState.cleanedTranscript;
+            const clarificationFromAi =
+              typeof aiData.clarificationQuestion === 'string' &&
+              aiData.clarificationQuestion.trim()
+                ? aiData.clarificationQuestion.trim()
+                : undefined;
+            draftState = {
+              rawTranscript: cleanText,
+              cleanedTranscript: cleanedFromAi,
+              dotNote:
+                typeof aiData.dotNote === 'string' && aiData.dotNote.trim()
+                  ? aiData.dotNote.trim()
+                  : clarificationFromAi
+                  ? 'I picked the most likely reading — please confirm'
+                  : 'I cleaned this up for you',
+              clarificationQuestion: clarificationFromAi,
+              suggestedOptions: Array.isArray(aiData.suggestedOptions)
+                ? aiData.suggestedOptions
+                : undefined,
+              items: aiData.items,
+              source: aiData.source === 'gemini' ? 'gemini' : 'rule',
+            };
           }
         }
       } catch {
-        // Keep resilient offline splitRambleOffline draft
+        // Keep resilient offline interpretCaptureOffline draft
       } finally {
         window.clearTimeout(timeoutId);
         setIsParsingOnline(false);
       }
     }
 
-    if (draftItems.length === 0) {
+    if (draftState.items.length === 0) {
       const fallbackParsed = parseCaptureOffline(cleanText, now);
-      draftItems = [
-        {
-          tempId: createSafeId('dot'),
-          destination: fallbackParsed.hasExplicitScopeOrTime
-            ? fallbackParsed.scope ?? 'today'
-            : 'brain_dump',
-          brainDumpCategory: fallbackParsed.hasExplicitScopeOrTime ? undefined : 'unsorted',
-          title: fallbackParsed.title,
-          itemType: fallbackParsed.itemType ?? 'one_off',
-          todayMode:
-            fallbackParsed.scope === 'today' ? fallbackParsed.todayMode ?? 'anytime' : undefined,
-          repeatFrequencyMinutes: fallbackParsed.repeatFrequencyMinutes,
-          targetCount: fallbackParsed.targetCount,
-          recurrence: fallbackParsed.recurrence ?? 'none',
-          leadDaysBefore: fallbackParsed.leadDaysBefore,
-          leadTimesDays: fallbackParsed.leadTimesDays,
-          reminderMode: fallbackParsed.reminderMode ?? 'daily_until_done',
-          dueAtMs: fallbackParsed.dueAtMs,
-          dueAtIso: fallbackParsed.dueAtIso,
-          isVital: fallbackParsed.isVital,
-          notes: fallbackParsed.notes,
-          explanation: 'Ready to save',
-          selected: true,
-        },
-      ];
+      draftState = {
+        ...draftState,
+        items: [
+          {
+            tempId: createSafeId('dot'),
+            destination: fallbackParsed.hasExplicitScopeOrTime
+              ? fallbackParsed.scope ?? 'today'
+              : 'brain_dump',
+            brainDumpCategory: fallbackParsed.hasExplicitScopeOrTime ? undefined : 'unsorted',
+            title: fallbackParsed.title,
+            itemType: fallbackParsed.itemType ?? 'one_off',
+            todayMode:
+              fallbackParsed.scope === 'today' ? fallbackParsed.todayMode ?? 'anytime' : undefined,
+            repeatFrequencyMinutes: fallbackParsed.repeatFrequencyMinutes,
+            targetCount: fallbackParsed.targetCount,
+            recurrence: fallbackParsed.recurrence ?? 'none',
+            leadDaysBefore: fallbackParsed.leadDaysBefore,
+            leadTimesDays: fallbackParsed.leadTimesDays,
+            reminderMode: fallbackParsed.reminderMode ?? 'daily_until_done',
+            dueAtMs: fallbackParsed.dueAtMs,
+            dueAtIso: fallbackParsed.dueAtIso,
+            isVital: fallbackParsed.isVital,
+            notes: fallbackParsed.notes,
+            explanation: 'Ready to save',
+            selected: true,
+          },
+        ],
+      };
     }
 
     playSound('pop');
-    setDotDraftState({ items: draftItems, source });
+    setDotDraftState(draftState);
+  };
+
+  const handleUpdateDotCleanedTranscript = (nextText: string) => {
+    setDotDraftState((prev) => {
+      if (!prev) return null;
+      const trimmedForTitle = nextText.trim();
+      const updatedItems =
+        prev.items.length === 1 && trimmedForTitle
+          ? prev.items.map((it, idx) =>
+              idx === 0 ? { ...it, title: trimmedForTitle.slice(0, 200) } : it
+            )
+          : prev.items;
+      return {
+        ...prev,
+        cleanedTranscript: nextText,
+        items: updatedItems,
+      };
+    });
+  };
+
+  const handleApplyDotClarificationOption = (option: string) => {
+    setDotDraftState((prev) => {
+      if (!prev) return null;
+      const optTrim = option.trim();
+      let updatedText = prev.cleanedTranscript;
+      if (/\b(?:AM|PM)\b/i.test(optTrim)) {
+        updatedText = updatedText.replace(
+          /\b(?:at|by|before|until)\s+\d{1,2}(?::\d{2})?\b(?!\s*(?:AM|PM))/i,
+          (match) => `${match.replace(/\d{1,2}(?::\d{2})?$/, '').trim()} ${optTrim}`
+        );
+      } else if (/\bor\b/i.test(updatedText)) {
+        updatedText = updatedText.replace(
+          /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s+or\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)(?:\s*(?:AM|PM|minutes?|mins?|hours?|hrs?))?\b/i,
+          optTrim
+        );
+      }
+      const reparsed = interpretCaptureOffline(updatedText, Date.now());
+      playSound('pop');
+      return {
+        rawTranscript: prev.rawTranscript,
+        cleanedTranscript: reparsed.cleanedTranscript || updatedText,
+        dotNote: 'Got it — updated for you',
+        clarificationQuestion: undefined,
+        suggestedOptions: undefined,
+        items: reparsed.items.length > 0 ? reparsed.items : prev.items,
+        source: prev.source,
+      };
+    });
   };
 
   const handleToggleDotDraftSelect = (tempId: string) => {
@@ -3023,8 +3104,7 @@ export default function App() {
                     weekProgress={todayStats.weekProgress}
                     monthProgress={todayStats.monthProgress}
                     lastCaptured={lastCaptured}
-                    dotDraftItems={dotDraftState?.items ?? []}
-                    dotDraftSource={dotDraftState?.source ?? 'rule'}
+                    dotDraft={dotDraftState}
                     recentReminders={state.reminders}
                     routines={state.routines}
                     routineLogs={state.routineLogs}
@@ -3034,6 +3114,8 @@ export default function App() {
                     micTriggerToken={micTriggerToken}
                     sundayRestEnabled={state.preferences.sundayRestEnabled !== false}
                     onCaptureSubmit={handleCaptureSubmit}
+                    onUpdateDotCleanedTranscript={handleUpdateDotCleanedTranscript}
+                    onApplyDotClarificationOption={handleApplyDotClarificationOption}
                     onToggleDotDraftSelect={handleToggleDotDraftSelect}
                     onUpdateDotDraftItem={handleUpdateDotDraftItem}
                     onSaveDotDrafts={handleSaveDotDrafts}
