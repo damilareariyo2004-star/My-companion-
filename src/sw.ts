@@ -2,11 +2,30 @@
 
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { registerRoute } from 'workbox-routing';
-import { CacheFirst } from 'workbox-strategies';
+import { CacheFirst, NetworkOnly } from 'workbox-strategies';
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
 };
+
+const NETWORK_ONLY_ORIGINS = new Set([
+  'firestore.googleapis.com',
+  'identitytoolkit.googleapis.com',
+  'securetoken.googleapis.com',
+  'firebaseinstallations.googleapis.com',
+  'fcmregistrations.googleapis.com',
+  'accounts.google.com',
+  'apis.google.com',
+]);
+
+// Never cache or interfere with backend /api/* calls, Firebase real-time sync, or Google OAuth
+registerRoute(
+  ({ url }) =>
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/__/') ||
+    NETWORK_ONLY_ORIGINS.has(url.hostname),
+  new NetworkOnly()
+);
 
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST || []);
@@ -32,6 +51,7 @@ interface PushPayload {
   title?: string;
   body?: string;
   tag?: string;
+  url?: string;
   renotify?: boolean;
   vibrate?: number[];
   actions?: Array<{ action: string; title: string }>;
@@ -56,7 +76,8 @@ self.addEventListener('push', (event) => {
   const body = payload.body || payload.notification?.body || 'You have an active reminder.';
   const kind = payload.kind || payload.data?.kind || 'reminder';
   const itemId = payload.id || payload.data?.id || '';
-  const tag = payload.tag || `companion-${kind}-${itemId || Date.now()}`;
+  const targetUrl = payload.url || payload.data?.url || '/?tab=today';
+  const tag = payload.tag || itemId || `companion-${kind}-${Date.now()}`;
 
   const actions =
     payload.actions ??
@@ -73,12 +94,12 @@ self.addEventListener('push', (event) => {
     actions?: Array<{ action: string; title: string }>;
   } = {
     body,
-    icon: '/pwa-192x192.png',
+    icon: '/icon-192.png',
     badge: '/badge-ring.png',
     tag,
-    renotify: Boolean(payload.renotify),
+    renotify: payload.renotify ?? true,
     requireInteraction: kind === 'routine' || kind === 'reminder' || kind === 'alarm' || kind === 'overdue',
-    data: { kind, id: itemId },
+    data: { kind, id: itemId, url: targetUrl },
     actions,
   };
   if (Array.isArray(payload.vibrate)) {
@@ -91,8 +112,10 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   const notification = event.notification;
   const action = event.action || 'open';
-  const data = (notification.data || {}) as { kind?: string; id?: string };
+  const data = (notification.data || {}) as { kind?: string; id?: string; url?: string };
   notification.close();
+
+  const targetUrl = data.url || '/?tab=today';
 
   event.waitUntil(
     (async () => {
@@ -103,6 +126,7 @@ self.addEventListener('notificationclick', (event) => {
           action,
           kind: data.kind || 'reminder',
           id: data.id || '',
+          url: targetUrl,
           timestamp: Date.now(),
         });
         channel.close();
@@ -119,12 +143,16 @@ self.addEventListener('notificationclick', (event) => {
             action,
             kind: data.kind || 'reminder',
             id: data.id || '',
+            url: targetUrl,
           });
           return;
         }
       }
 
-      const query = data.id ? `/?sw_action=${encodeURIComponent(action)}&kind=${encodeURIComponent(data.kind || 'reminder')}&id=${encodeURIComponent(data.id)}` : '/';
+      const separator = targetUrl.includes('?') ? '&' : '?';
+      const query = data.id
+        ? `${targetUrl}${separator}sw_action=${encodeURIComponent(action)}&kind=${encodeURIComponent(data.kind || 'reminder')}&id=${encodeURIComponent(data.id)}`
+        : targetUrl;
       if (self.clients.openWindow) {
         await self.clients.openWindow(query);
       }

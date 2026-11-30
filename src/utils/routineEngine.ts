@@ -497,7 +497,8 @@ export function isTodayItemOverdue(rem: ReminderItem, nowMs: number = Date.now()
   if (rem.status !== 'pending') return false;
   if (isItemSnoozedInFuture(rem.snoozedUntilMs, nowMs)) return false;
   if (rem.todayMode === 'anytime') return false;
-  return rem.dueAtMs < nowMs;
+  const deadlineMs = rem.deadlineAtMs ?? rem.dueAtMs;
+  return deadlineMs < nowMs;
 }
 
 export function computeTotalOpenWeekCount(
@@ -1311,8 +1312,9 @@ export function evaluateDueVitalAlarms(
   for (const rem of reminders) {
     if (!rem.isVital || rem.status !== 'pending') continue;
     if (isItemSnoozedInFuture(rem.snoozedUntilMs, nowMs)) continue;
+    const baseFireMs = rem.triggerAtMs ?? rem.dueAtMs;
     const effectiveDueMs =
-      rem.snoozedUntilMs && rem.snoozedUntilMs > rem.dueAtMs ? rem.snoozedUntilMs : rem.dueAtMs;
+      rem.snoozedUntilMs && rem.snoozedUntilMs > baseFireMs ? rem.snoozedUntilMs : baseFireMs;
     if (effectiveDueMs <= nowMs && nowMs - effectiveDueMs < 12 * 3_600_000) {
       const step = Math.floor((nowMs - effectiveDueMs) / (3 * 60_000));
       if (step >= 0 && step < 5) {
@@ -1377,12 +1379,15 @@ export function evaluateBeforeTimeNudges(
     const freqMinutes = Math.max(5, Math.min(1440, rem.repeatFrequencyMinutes ?? 30));
     const freqMs = freqMinutes * 60_000;
 
-    if (nowMs > rem.dueAtMs) {
+    const deadlineMs = rem.deadlineAtMs ?? rem.dueAtMs;
+    const alertMs = rem.triggerAtMs ?? rem.dueAtMs;
+
+    if (nowMs > deadlineMs) {
       const overdueBase =
-        rem.snoozedUntilMs && rem.snoozedUntilMs > rem.dueAtMs ? rem.snoozedUntilMs : rem.dueAtMs;
+        rem.snoozedUntilMs && rem.snoozedUntilMs > deadlineMs ? rem.snoozedUntilMs : deadlineMs;
       const step = Math.floor((nowMs - overdueBase) / freqMs);
-      if (step >= 0 && nowMs - rem.dueAtMs < 12 * 3_600_000) {
-        const overdueMin = Math.max(1, Math.floor((nowMs - rem.dueAtMs) / 60_000));
+      if (step >= 0 && nowMs - deadlineMs < 12 * 3_600_000) {
+        const overdueMin = Math.max(1, Math.floor((nowMs - deadlineMs) / 60_000));
         results.push({
           reminder: rem,
           isOverdue: true,
@@ -1393,25 +1398,36 @@ export function evaluateBeforeTimeNudges(
             itemTitle: rem.title,
             overdueMin,
           }),
-          body: `Past ${formatClockTime(rem.dueAtMs)} deadline · Nudging every ${freqMinutes} min until Done or Snooze.`,
+          body: `Past ${formatClockTime(deadlineMs)} deadline · Nudging every ${freqMinutes} min until Done or Snooze.`,
           tag: `before-time-overdue-${rem.id}`,
         });
       }
+    } else if (rem.triggerMode === 'advance' && alertMs <= nowMs && alertMs < deadlineMs) {
+      const minsLeft = Math.max(1, Math.round((deadlineMs - nowMs) / 60_000));
+      results.push({
+        reminder: rem,
+        isOverdue: false,
+        step: 1,
+        freqMinutes,
+        title: `Heads up before ${formatClockTime(deadlineMs)}: ${rem.title}`,
+        body: `${minsLeft} min until your ${formatClockTime(deadlineMs)} deadline.`,
+        tag: `before-time-pre-${rem.id}`,
+      });
     } else {
       const startAnchor =
         rem.snoozedUntilMs && rem.snoozedUntilMs > rem.clientCreatedAtMs
           ? rem.snoozedUntilMs
-          : rem.clientCreatedAtMs || rem.dueAtMs;
+          : rem.clientCreatedAtMs || alertMs;
       const elapsed = nowMs - startAnchor;
       const step = Math.floor(elapsed / freqMs);
       if (step >= 1) {
-        const minsLeft = Math.max(1, Math.round((rem.dueAtMs - nowMs) / 60_000));
+        const minsLeft = Math.max(1, Math.round((deadlineMs - nowMs) / 60_000));
         results.push({
           reminder: rem,
           isOverdue: false,
           step,
           freqMinutes,
-          title: `Before ${formatClockTime(rem.dueAtMs)}: ${rem.title}`,
+          title: `Before ${formatClockTime(deadlineMs)}: ${rem.title}`,
           body: `${minsLeft} min left · Reminding every ${freqMinutes} min until Done.`,
           tag: `before-time-pre-${rem.id}`,
         });
@@ -1874,16 +1890,25 @@ export function computeNextScheduledReminders(params: {
     if (!isTodayTimelineReminder(rem) || rem.status !== 'pending') continue;
     if (rem.todayMode === 'before_time') {
       const freqMin = Math.max(5, rem.repeatFrequencyMinutes ?? 30);
+      const alertTargetMs = rem.triggerAtMs ?? rem.dueAtMs;
+      const deadlineMs = rem.deadlineAtMs ?? rem.dueAtMs;
       const nextMs =
         rem.snoozedUntilMs && rem.snoozedUntilMs > nowMs
           ? rem.snoozedUntilMs
-          : rem.dueAtMs > nowMs
-          ? Math.min(rem.dueAtMs, nowMs + freqMin * 60_000)
+          : alertTargetMs > nowMs
+          ? rem.triggerMode === 'advance'
+            ? alertTargetMs
+            : Math.min(alertTargetMs, nowMs + freqMin * 60_000)
+          : deadlineMs > nowMs
+          ? Math.min(deadlineMs, nowMs + freqMin * 60_000)
           : nowMs + freqMin * 60_000;
       items.push({
         id: `preview-rem-${rem.id}`,
         title: rem.title,
-        subtitle: `Before ${formatClockTime(rem.dueAtMs)} · every ${freqMin} min`,
+        subtitle:
+          rem.triggerMode === 'advance'
+            ? `Alert at ${formatClockTime(alertTargetMs)} · Before ${formatClockTime(deadlineMs)}`
+            : `Before ${formatClockTime(deadlineMs)} · every ${freqMin} min`,
         category: 'today',
         nextAtMs: nextMs,
         timeLabel: formatUpcomingTimeLabel(nextMs, nowMs),

@@ -82,6 +82,41 @@
           "type": "boolean",
           "description": "Whether the user explicitly opted in to allow gratitude reflections to be read by AI."
         },
+        "preferredName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Preferred name Dot should call the user."
+        },
+        "pronouns": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "User gender or pronouns preference."
+        },
+        "dailyFocus": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "User main daily focus or goals."
+        },
+        "dotVoiceGender": {
+          "type": "string",
+          "enum": ["female", "male"],
+          "maxLength": 16,
+          "description": "Chosen spoken voice gender for Dot."
+        },
+        "dotTone": {
+          "type": "string",
+          "enum": ["gentle", "focused", "direct"],
+          "maxLength": 16,
+          "description": "Chosen conversational tone for Dot."
+        },
+        "dotVoiceMuted": {
+          "type": "boolean",
+          "description": "Whether Talking Dot voice playback is muted."
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether the user has completed the 2-step first-time onboarding."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -229,6 +264,24 @@
           "type": "string",
           "maxLength": 16,
           "description": "Date/week/month period key for repeating resets."
+        },
+        "triggerAtMs": {
+          "type": "integer",
+          "description": "Exact epoch ms when the push notification should fire."
+        },
+        "deadlineAtMs": {
+          "type": "integer",
+          "description": "Actual deadline epoch ms when triggerAtMs fires in advance (e.g., before X)."
+        },
+        "triggerMode": {
+          "type": "string",
+          "enum": ["exact", "advance"],
+          "maxLength": 16,
+          "description": "Whether the reminder triggers at exact time or in advance before a deadline."
+        },
+        "notified": {
+          "type": "boolean",
+          "description": "Whether the scheduled one-time push notification has already fired."
         },
         "createdAt": {
           "type": "string",
@@ -587,6 +640,62 @@
         }
       },
       "required": ["id", "ownerId", "kind", "scopeKey", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Ask Dot conversational assistant message persisted per user UID.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Unique chat message ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner UID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "maxLength": 16,
+          "description": "Speaker role in Ask Dot conversation."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Plain text message content."
+        },
+        "imageSummary": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short metadata label when a notebook or screenshot was attached."
+        },
+        "actionSummary": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Short summary of saved reminder or task action taken."
+        },
+        "clientCreatedAtMs": {
+          "type": "integer",
+          "description": "Client creation epoch ms for ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "ownerId", "role", "content", "clientCreatedAtMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -617,6 +726,10 @@
     "/users/{userId}/plannerEntries/{entryId}": {
       "schema": { "$ref": "#/entities/PlannerEntry" },
       "description": "Daily mood, weekly gratitude reflection, and 30-day challenge data."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Private Ask Dot AI chat history for a user."
     }
   }
 }

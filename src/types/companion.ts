@@ -6,6 +6,7 @@ export type TodayMode = 'anytime' | 'before_time';
 export type ItemType = 'one_off' | 'repeating' | 'counted' | 'plan_ahead';
 export type ReminderMode = 'once' | 'daily_until_done' | 'keep_nudging';
 export type RecurrenceCycle = 'none' | 'daily' | 'weekly' | 'monthly';
+export type TriggerMode = 'exact' | 'advance';
 
 export type MoodLevel = 'very_happy' | 'happy' | 'okay' | 'low' | 'sad';
 
@@ -113,6 +114,10 @@ export interface ReminderItem {
   snoozeCount?: number;
   snoozedUntilMs?: number;
   color?: string;
+  triggerAtMs?: number;
+  deadlineAtMs?: number;
+  triggerMode?: TriggerMode;
+  notified?: boolean;
   pendingSync?: boolean;
   needsAiRefine?: boolean;
   clientCreatedAtMs: number;
@@ -153,6 +158,24 @@ export interface RoutineLogItem {
   clientUpdatedAtMs: number;
 }
 
+export type DotVoiceGender = 'female' | 'male';
+export type DotTone = 'gentle' | 'focused' | 'direct';
+export type CaptureIntent = 'capture' | 'chat';
+
+export interface DotChatMessage {
+  id: string;
+  ownerId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  imageSummary?: string;
+  localImageDataUrl?: string; // Stored only locally for UI thumbnail preview; never uploaded to Firestore
+  actionSummary?: string;
+  isError?: boolean; // Transient local UI retry indicator; never synced to Firestore
+  retryText?: string; // Transient prompt to resend if user taps retry
+  pendingSync?: boolean;
+  clientCreatedAtMs: number;
+}
+
 export interface UserPreferences {
   morningBriefingTime: string; // HH:MM default 06:00
   morningBriefingEnabled?: boolean;
@@ -169,6 +192,13 @@ export interface UserPreferences {
   monthGoalsReminderEnabled?: boolean;
   alarmStyleEnabled?: boolean;
   aiAllowGratitude?: boolean;
+  preferredName?: string;
+  pronouns?: string;
+  dailyFocus?: string;
+  dotVoiceGender?: DotVoiceGender;
+  dotTone?: DotTone;
+  dotVoiceMuted?: boolean;
+  onboardingCompleted?: boolean;
   lastPlanTomorrowDateKey?: string;
   lastSundayResetDateKey?: string;
   lastMonthGoalsDateKey?: string;
@@ -193,10 +223,13 @@ export interface ParsedCaptureResult {
   reminderMode?: ReminderMode;
   recurrence?: RecurrenceCycle;
   notes?: string;
+  triggerAtMs?: number;
+  deadlineAtMs?: number;
+  triggerMode?: TriggerMode;
   hasExplicitScopeOrTime?: boolean;
 }
 
-export type DotDestination = 'today' | 'week' | 'month' | 'brain_dump';
+export type DotDestination = 'today' | 'week' | 'month' | 'routines' | 'brain_dump';
 
 export interface DotCandidateItem {
   tempId: string;
@@ -213,6 +246,9 @@ export interface DotCandidateItem {
   reminderMode: ReminderMode;
   dueAtMs: number;
   dueAtIso: string;
+  triggerAtMs?: number;
+  deadlineAtMs?: number;
+  triggerMode?: TriggerMode;
   isVital: boolean;
   notes?: string;
   explanation?: string;
@@ -228,12 +264,20 @@ export interface CleanedDictationResult {
   suggestedOptions?: string[];
 }
 
+export interface DotClarificationPrompt {
+  question: string;
+  suggestedTitle: string;
+  suggestedDestination: DotDestination;
+  suggestedBrainDumpCategory?: BrainDumpCategory;
+}
+
 export interface DotDraftState {
   rawTranscript: string;
   cleanedTranscript: string;
   dotNote: string;
   clarificationQuestion?: string;
   suggestedOptions?: string[];
+  yesNoClarification?: DotClarificationPrompt;
   items: DotCandidateItem[];
   source: 'gemini' | 'rule';
 }

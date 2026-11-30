@@ -13,6 +13,8 @@ import type {
 import { BRAIN_DUMP_CARDS, formatClockTime } from '../utils/routineEngine';
 import { formatExactTime } from '../utils/captureParser';
 import { MascotAvatar } from './CompanionMascot';
+import { primeDotAudioPlayer } from '../services/dotVoice';
+import { playUiSound } from '../services/soundEngine';
 
 interface DotConfirmCardProps {
   draft: DotDraftState;
@@ -765,7 +767,11 @@ export function DotConfirmCard({
         <button
           type="button"
           disabled={selectedCount === 0 || isBusy}
-          onClick={onSaveSelected}
+          onClick={() => {
+            primeDotAudioPlayer();
+            playUiSound('primary');
+            onSaveSelected();
+          }}
           data-testid="dot-confirm-save"
           className="chunky-btn chunky-btn-primary flex-1 min-h-[46px] px-4 text-sm font-black inline-flex items-center justify-center gap-2 disabled:opacity-50"
         >
@@ -774,7 +780,10 @@ export function DotConfirmCard({
         </button>
         <button
           type="button"
-          onClick={onDiscard}
+          onClick={() => {
+            playUiSound('drawerClose');
+            onDiscard();
+          }}
           data-testid="dot-confirm-discard"
           className="chunky-btn chunky-btn-soft min-h-[46px] px-4 text-sm font-extrabold text-slate-700"
         >

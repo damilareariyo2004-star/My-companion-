@@ -649,6 +649,11 @@ setInterval(() => {
 // --- Express App ---
 async function startServer() {
   const app = express();
+  app.use((_req: Request, res: Response, next) => {
+    // Allow Firebase Google Sign-In popup windows to communicate cleanly across deployed/preview origins
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
   app.use(express.json({ limit: '12mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -902,6 +907,9 @@ async function startServer() {
   });
 
   // --- Gemini Audio Transcription (continuous recording review before saving) ---
+  let preferredTranscribeModel: 'gemini-3.5-transcribe' | 'gemini-4-hydrogen' = 'gemini-3.5-transcribe';
+  let preferredTranscribeApiVersion: 'v1beta' | undefined = 'v1beta';
+
   app.post('/api/transcribe-audio', async (req: Request, res: Response) => {
     const rawBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64.trim() : '';
     const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : 'audio/webm';
@@ -912,8 +920,17 @@ async function startServer() {
       return;
     }
 
-    const mimeType = /^audio\/(webm|mp4|ogg|wav|mpeg|aac|flac)(;.*)?$/i.test(rawMime)
-      ? rawMime.split(';')[0]
+    const baseMime = rawMime.split(';')[0].trim().toLowerCase();
+    const normalizedMime =
+      baseMime === 'audio/x-m4a' || baseMime === 'video/mp4'
+        ? 'audio/mp4'
+        : baseMime === 'video/webm'
+        ? 'audio/webm'
+        : baseMime;
+    const mimeType = /^audio\/(webm|mp4|ogg|wav|mpeg|mp3|aac|flac|x-wav)$/i.test(normalizedMime)
+      ? normalizedMime === 'audio/x-wav'
+        ? 'audio/wav'
+        : normalizedMime
       : 'audio/webm';
 
     const apiKey = process.env.GEMINI_API_KEY;
@@ -922,47 +939,87 @@ async function startServer() {
       return;
     }
 
-    try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
+    const candidates: Array<{
+      model: 'gemini-3.5-transcribe' | 'gemini-4-hydrogen';
+      apiVersion?: 'v1beta';
+    }> =
+      preferredTranscribeModel === 'gemini-4-hydrogen'
+        ? [{ model: 'gemini-4-hydrogen' }]
+        : [
+            { model: 'gemini-3.5-transcribe', apiVersion: preferredTranscribeApiVersion },
+            { model: 'gemini-4-hydrogen' },
+          ];
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.5-transcribe',
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: 'Transcribe this spoken voice note accurately into clean, natural English text. Preserve amounts, numbers, names, and time expressions. Return only the transcript text.',
-              },
-              {
-                inlineData: {
-                  mimeType,
-                  data: cleanBase64,
+    let lastErrMessage = 'Transcription failed';
+    let lastStatus = 502;
+
+    for (const candidate of candidates) {
+      try {
+        const ai = new GoogleGenAI({
+          apiKey,
+          ...(candidate.apiVersion ? { apiVersion: candidate.apiVersion } : {}),
+          httpOptions: {
+            headers: {
+              'User-Agent': 'aistudio-build',
+            },
+          },
+        });
+
+        const response = await ai.models.generateContent({
+          model: candidate.model,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: 'Transcribe this spoken voice note accurately into clean, natural English text. Preserve amounts, numbers, names, and time expressions. If there is only silence or background noise with no spoken words, return exactly "[silence]". Otherwise return only the transcript text.',
                 },
-              },
-            ],
-          },
-        ],
-      });
+                {
+                  inlineData: {
+                    mimeType,
+                    data: cleanBase64,
+                  },
+                },
+              ],
+            },
+          ],
+        });
 
-      const transcript = (response.text ?? '').trim();
-      if (!transcript) {
-        res.status(502).json({ error: 'Could not transcribe audio.' });
+        preferredTranscribeModel = candidate.model;
+        preferredTranscribeApiVersion = candidate.apiVersion;
+
+        const rawOut = (response.text ?? '').trim();
+        if (!rawOut || /^\[silence\]$/i.test(rawOut)) {
+          res.json({ transcript: '', empty: true });
+          return;
+        }
+
+        res.json({ transcript: rawOut.slice(0, 4000), model: candidate.model });
         return;
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Transcription failed';
+        lastErrMessage = msg;
+        if (msg.includes('404') || msg.includes('NOT_FOUND')) {
+          preferredTranscribeModel = 'gemini-4-hydrogen';
+          preferredTranscribeApiVersion = undefined;
+          continue;
+        }
+        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota')) {
+          lastStatus = 429;
+          break;
+        }
+        lastStatus = 502;
+        break;
       }
-
-      res.json({ transcript: transcript.slice(0, 4000) });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Transcription failed';
-      res.status(502).json({ error: message });
     }
+
+    res.status(lastStatus).json({
+      error:
+        lastStatus === 429
+          ? 'Daily Gemini voice limit reached — using on-device speech or typing instead.'
+          : lastErrMessage,
+      quotaExceeded: lastStatus === 429,
+    });
   });
 
   // --- Dot AI Interpreter (personal assistant cleaner + multi-item splitter + privacy guard) ---
@@ -1334,6 +1391,636 @@ async function startServer() {
         return;
       }
       res.status(502).json({ error: message });
+    }
+  });
+
+  // --- Talking Dot TTS (/api/dot-speak via Gemini TTS returning audio/wav) ---
+  const ttsAudioCache = new Map<string, { audioBase64: string; mimeType: string; voiceName: string; expiresAt: number }>();
+  let ttsRateLimitedUntilMs = 0;
+
+  const isQuotaError = (err: unknown): boolean => {
+    const status =
+      typeof err === 'object' && err !== null && 'status' in err
+        ? Number((err as { status?: unknown }).status)
+        : 0;
+    if (status === 429) return true;
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    return /429|RESOURCE_EXHAUSTED|quota|rate[- ]limit/i.test(msg);
+  };
+
+  const extractRetryDelaySec = (err: unknown): number => {
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    const m = msg.match(/retry in\s+([\d.]+)s|"retryDelay"\s*:\s*"(\d+)s"/i);
+    const parsed = m ? Math.ceil(Number(m[1] ?? m[2])) : 30;
+    return Number.isFinite(parsed) ? Math.min(90, Math.max(15, parsed)) : 30;
+  };
+
+  app.post('/api/dot-speak', async (req: Request, res: Response) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 450) : '';
+    const gender = req.body?.gender === 'male' ? 'male' : 'female';
+    const tone =
+      req.body?.tone === 'focused' || req.body?.tone === 'direct' ? req.body.tone : 'gentle';
+    const requestedVoice = typeof req.body?.voiceName === 'string' ? req.body.voiceName.trim() : '';
+
+    if (!text) {
+      res.status(400).json({ error: 'Text is required for speech.' });
+      return;
+    }
+
+    const allowedMale = new Set(['Puck', 'Charon', 'Fenrir']);
+    const allowedFemale = new Set(['Kore', 'Aoede', 'Zephyr']);
+    const voiceName =
+      gender === 'male'
+        ? allowedMale.has(requestedVoice)
+          ? requestedVoice
+          : 'Puck'
+        : allowedFemale.has(requestedVoice)
+        ? requestedVoice
+        : 'Kore';
+
+    const cacheKey = `${voiceName}|${tone}|${text.toLowerCase()}`;
+    const cached = ttsAudioCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      ttsAudioCache.delete(cacheKey);
+      ttsAudioCache.set(cacheKey, cached);
+      res.json({
+        audioBase64: cached.audioBase64,
+        mimeType: cached.mimeType,
+        voiceName: cached.voiceName,
+        cached: true,
+      });
+      return;
+    }
+
+    const nowMs = Date.now();
+    if (nowMs < ttsRateLimitedUntilMs) {
+      const retryAfterSec = Math.max(1, Math.ceil((ttsRateLimitedUntilMs - nowMs) / 1000));
+      res.json({ fallback: true, reason: 'rate_limited', retryAfterSec });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({ error: 'Voice service unavailable', fallback: true, reason: 'missing_key' });
+      return;
+    }
+
+    const styleHint =
+      tone === 'direct'
+        ? 'Clear, crisp, natural, and direct personal assistant voice'
+        : tone === 'focused'
+        ? 'Calm, steady, encouraging, and focused personal assistant voice'
+        : 'Warm, friendly, calm, and conversational personal assistant voice';
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        apiVersion: 'v1beta',
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const ttsConfig = {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName,
+            },
+          },
+        },
+      };
+
+      let response;
+      try {
+        response = await ai.models.generateContent({
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text,
+                  speechMetadata: {
+                    style: styleHint,
+                  },
+                } as unknown as { text: string },
+              ],
+            },
+          ],
+          config: ttsConfig,
+        });
+      } catch (primaryErr: unknown) {
+        const primaryStatus =
+          typeof primaryErr === 'object' && primaryErr !== null && 'status' in primaryErr
+            ? Number((primaryErr as { status?: unknown }).status)
+            : 0;
+        // Only retry without speechMetadata on 400 schema mismatch; never burn extra RPM on 429/403/5xx
+        if (primaryStatus === 400 && !isQuotaError(primaryErr)) {
+          response = await ai.models.generateContent({
+            model: 'gemini-3.8-flash-lite-tts',
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text }],
+              },
+            ],
+            config: ttsConfig,
+          });
+        } else {
+          throw primaryErr;
+        }
+      }
+
+      const part = response.candidates?.[0]?.content?.parts?.[0];
+      const audioBase64 = part?.inlineData?.data;
+      const mimeType = part?.inlineData?.mimeType || 'audio/wav';
+
+      if (typeof audioBase64 === 'string' && audioBase64.length > 32) {
+        if (ttsAudioCache.size >= 60) {
+          const oldestKey = ttsAudioCache.keys().next().value;
+          if (oldestKey) ttsAudioCache.delete(oldestKey);
+        }
+        ttsAudioCache.set(cacheKey, {
+          audioBase64,
+          mimeType,
+          voiceName,
+          expiresAt: Date.now() + 15 * 60_000,
+        });
+        res.json({ audioBase64, mimeType, voiceName });
+        return;
+      }
+      res.status(502).json({ error: 'Empty TTS audio returned', fallback: true, reason: 'empty_audio' });
+    } catch (err: unknown) {
+      if (isQuotaError(err)) {
+        const retryAfterSec = extractRetryDelaySec(err);
+        ttsRateLimitedUntilMs = Date.now() + retryAfterSec * 1000;
+        res.json({ fallback: true, reason: 'rate_limited', retryAfterSec });
+        return;
+      }
+      const errStatus =
+        typeof err === 'object' && err !== null && 'status' in err
+          ? String((err as { status?: unknown }).status)
+          : 'unknown';
+      res.status(502).json({
+        error: 'TTS request failed',
+        fallback: true,
+        reason: `tts_${errStatus}`,
+      });
+    }
+  });
+
+  // --- Conversational AI Assistant ("Ask Dot", supports text + uploaded notebook/screenshot image) ---
+  app.post('/api/dot-chat', async (req: Request, res: Response) => {
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 2500) : '';
+    const imageBase64 =
+      typeof req.body?.imageBase64 === 'string'
+        ? req.body.imageBase64.replace(/^data:[^;]+;base64,/, '').trim()
+        : '';
+    const rawMime = typeof req.body?.imageMimeType === 'string' ? req.body.imageMimeType : 'image/jpeg';
+    const imageMimeType = /^image\/(jpeg|jpg|png|webp|gif)$/i.test(rawMime)
+      ? rawMime === 'image/jpg'
+        ? 'image/jpeg'
+        : rawMime
+      : 'image/jpeg';
+
+    if (!message && !imageBase64) {
+      res.status(400).json({ error: 'Please send a message or an image.' });
+      return;
+    }
+    if (imageBase64.length > 8 * 1024 * 1024) {
+      res.status(400).json({ error: 'Image is too large. Please choose a smaller photo.' });
+      return;
+    }
+
+    const ctx = (req.body?.context && typeof req.body.context === 'object' ? req.body.context : {}) as {
+      preferredName?: string;
+      pronouns?: string;
+      dailyFocus?: string;
+      dotTone?: string;
+      moodToday?: string;
+      todayTasks?: Array<{ title?: string; status?: string; timeLabel?: string }>;
+      brainDumpItems?: Array<{ title?: string; category?: string }>;
+    };
+
+    const firstName =
+      typeof ctx.preferredName === 'string' && ctx.preferredName.trim()
+        ? ctx.preferredName.trim().split(/\s+/)[0].slice(0, 40)
+        : '';
+    const pronouns = typeof ctx.pronouns === 'string' ? ctx.pronouns.trim().slice(0, 40) : '';
+    const dailyFocus = typeof ctx.dailyFocus === 'string' ? ctx.dailyFocus.trim().slice(0, 240) : '';
+    const tone =
+      ctx.dotTone === 'focused' || ctx.dotTone === 'direct' ? ctx.dotTone : 'gentle';
+    const moodToday = typeof ctx.moodToday === 'string' ? ctx.moodToday.trim().slice(0, 40) : '';
+
+    const todaySummary = Array.isArray(ctx.todayTasks) && ctx.todayTasks.length > 0
+      ? ctx.todayTasks
+          .slice(0, 12)
+          .map((t) => `- ${String(t.title || '').slice(0, 100)} (${t.status || 'pending'}${t.timeLabel ? `, ${t.timeLabel}` : ''})`)
+          .join('\n')
+      : 'No Today tasks scheduled yet.';
+
+    const dumpSummary = Array.isArray(ctx.brainDumpItems) && ctx.brainDumpItems.length > 0
+      ? ctx.brainDumpItems
+          .slice(0, 10)
+          .map((b) => `- ${String(b.title || '').slice(0, 100)} [${b.category || 'unsorted'}]`)
+          .join('\n')
+      : 'No open Brain Dump items.';
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'Ask Dot AI service is not configured right now.',
+        retryable: true,
+      });
+      return;
+    }
+
+    const toneInstructions =
+      tone === 'direct'
+        ? 'Be concise, practical, and direct with zero fluff.'
+        : tone === 'focused'
+        ? 'Be clear, structured, and focused on next actionable steps.'
+        : 'Be warm, encouraging, calm, and deeply supportive like a thoughtful personal companion.';
+
+    const systemInstruction = [
+      `You are Dot, ${firstName || 'the user'}'s personal assistant inside the Companion planner app.`,
+      toneInstructions,
+      pronouns ? `User pronouns: ${pronouns}.` : '',
+      dailyFocus ? `User's main daily focus/goals: ${dailyFocus}.` : '',
+      moodToday ? `User's mood check-in today: ${moodToday}.` : '',
+      '',
+      'CURRENT PLANNER CONTEXT:',
+      'Today tasks:',
+      todaySummary,
+      '',
+      'Open Brain Dump notes:',
+      dumpSummary,
+      '',
+      'GUIDELINES:',
+      '- Help with anything they ask: drafting emails/messages, breaking down problems, answering questions, studying/solving uploaded handwritten notebook pages or screenshots step-by-step, prioritizing their day, or offering gentle emotional encouragement.',
+      '- When an image is attached, read ALL visible text, math, handwritten notes, or questions in the image carefully and actually help solve/draft/complete the task step-by-step.',
+      '- Keep formatting clean and scannable (short paragraphs or crisp numbered steps). Avoid robotic jargon.',
+      '- Also provide a short 1-2 sentence spokenReply (under 240 chars, plain natural speech with no markdown or bullet symbols) summarizing your answer so Dot can read it aloud naturally.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const historyList = Array.isArray(req.body?.history)
+        ? (req.body.history as Array<{ role?: string; content?: string }>)
+            .slice(-10)
+            .filter((h) => typeof h.content === 'string' && h.content.trim())
+            .map((h) => ({
+              role: h.role === 'assistant' ? 'model' : 'user',
+              parts: [{ text: String(h.content).slice(0, 1500) }],
+            }))
+        : [];
+
+      const userParts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+      if (imageBase64) {
+        userParts.push({
+          inlineData: {
+            mimeType: imageMimeType,
+            data: imageBase64,
+          },
+        });
+      }
+      userParts.push({
+        text:
+          message ||
+          'Please read everything in this photo and help me work through or complete it step-by-step.',
+      });
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: [...historyList, { role: 'user', parts: userParts }],
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: {
+                type: Type.STRING,
+                description: 'Helpful, clear response tailored to the user.',
+              },
+              spokenReply: {
+                type: Type.STRING,
+                description: 'Short 1-2 sentence natural spoken summary (plain text, under 240 chars).',
+              },
+              suggestedTaskTitle: {
+                type: Type.STRING,
+                description: 'Optional concise task title if the user clearly wants to remember a single follow-up action, else empty string.',
+              },
+            },
+            required: ['reply', 'spokenReply'],
+          },
+        },
+      });
+
+      const rawJson = (response.text ?? '').trim();
+      const parsed = rawJson
+        ? (JSON.parse(rawJson) as {
+            reply?: string;
+            spokenReply?: string;
+            suggestedTaskTitle?: string;
+          })
+        : {};
+
+      const reply =
+        typeof parsed.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.trim().slice(0, 3800)
+          : 'I looked into that for you — let me know how you would like to proceed.';
+      const spokenReply =
+        typeof parsed.spokenReply === 'string' && parsed.spokenReply.trim()
+          ? parsed.spokenReply.trim().slice(0, 260)
+          : reply.replace(/[*#`_]/g, '').slice(0, 220);
+
+      res.json({
+        reply,
+        spokenReply,
+        suggestedTaskTitle:
+          typeof parsed.suggestedTaskTitle === 'string' && parsed.suggestedTaskTitle.trim()
+            ? parsed.suggestedTaskTitle.trim().slice(0, 160)
+            : undefined,
+        source: 'gemini',
+      });
+    } catch {
+      res.status(502).json({
+        error: 'Temporary issue reaching Dot AI.',
+        retryable: true,
+      });
+    }
+  });
+
+  // --- Notebook & Image Analyzer ("Save tasks & notes" -> DotConfirmCard items) ---
+  app.post('/api/analyze-image', async (req: Request, res: Response) => {
+    const imageBase64 =
+      typeof req.body?.imageBase64 === 'string'
+        ? req.body.imageBase64.replace(/^data:[^;]+;base64,/, '').trim()
+        : '';
+    const rawMime = typeof req.body?.imageMimeType === 'string' ? req.body.imageMimeType : 'image/jpeg';
+    const imageMimeType = /^image\/(jpeg|jpg|png|webp|gif)$/i.test(rawMime)
+      ? rawMime === 'image/jpg'
+        ? 'image/jpeg'
+        : rawMime
+      : 'image/jpeg';
+    const defaultDestination =
+      req.body?.defaultDestination === 'brain_dump' ? 'brain_dump' : 'today';
+    const userName =
+      typeof req.body?.userName === 'string' && req.body.userName.trim()
+        ? req.body.userName.trim().split(/\s+/)[0].slice(0, 40)
+        : 'the user';
+    const nowIso = typeof req.body?.nowIso === 'string' ? req.body.nowIso : new Date().toISOString();
+    const localTimeString = typeof req.body?.localTimeString === 'string' ? req.body.localTimeString : nowIso;
+
+    if (!imageBase64 || imageBase64.length > 8 * 1024 * 1024) {
+      res.status(400).json({ error: 'Please select a valid photo under 8 MB.' });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.json({ fallback: true, error: 'Gemini API key is not configured.' });
+      return;
+    }
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType: imageMimeType,
+                  data: imageBase64,
+                },
+              },
+              {
+                text: `Current time: ${localTimeString} (${nowIso}). Read all handwritten or printed tasks, notes, dates, amounts, and deadlines in this image and extract them into structured planner items for ${userName}. Default destination for unclear notes: ${defaultDestination}.`,
+              },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction: [
+            `You are Dot, ${userName}'s personal assistant. Read the uploaded photo (handwritten notebook page, sticky note, screenshot, or worksheet) carefully.`,
+            '1. summary: Concise plain-English transcription/summary of what is on the page.',
+            '2. dotNote: Short friendly 1-line note from Dot (e.g. "I read 3 notes from your page").',
+            '3. items: 1 to 10 concrete tasks, reminders, or brain-dump notes found in the image. Use today/week/month ONLY when a clear timeframe is written; otherwise use brain_dump (with best brainDumpCategory) or the requested defaultDestination.',
+          ].join('\n'),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              dotNote: { type: Type.STRING },
+              items: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    destination: {
+                      type: Type.STRING,
+                      enum: ['today', 'week', 'month', 'brain_dump'],
+                    },
+                    brainDumpCategory: {
+                      type: Type.STRING,
+                      enum: [
+                        'unsorted',
+                        'top_priority',
+                        'contact',
+                        'schedule',
+                        'learn',
+                        'create',
+                        'top3',
+                        'quick',
+                        'self_care',
+                      ],
+                    },
+                    title: { type: Type.STRING },
+                    todayMode: {
+                      type: Type.STRING,
+                      enum: ['anytime', 'before_time'],
+                    },
+                    itemType: {
+                      type: Type.STRING,
+                      enum: ['one_off', 'repeating', 'counted', 'plan_ahead'],
+                    },
+                    targetCount: { type: Type.INTEGER },
+                    recurrence: {
+                      type: Type.STRING,
+                      enum: ['none', 'daily', 'weekly', 'monthly'],
+                    },
+                    reminderMode: {
+                      type: Type.STRING,
+                      enum: ['once', 'daily_until_done', 'keep_nudging'],
+                    },
+                    dueAtIso: { type: Type.STRING },
+                    isVital: { type: Type.BOOLEAN },
+                    notes: { type: Type.STRING },
+                    explanation: { type: Type.STRING },
+                  },
+                  required: ['destination', 'title', 'itemType', 'recurrence', 'reminderMode', 'dueAtIso', 'isVital', 'explanation'],
+                },
+              },
+            },
+            required: ['summary', 'dotNote', 'items'],
+          },
+        },
+      });
+
+      const rawJson = (response.text ?? '').trim();
+      const parsed = rawJson
+        ? (JSON.parse(rawJson) as {
+            summary?: string;
+            dotNote?: string;
+            items?: Array<{
+              destination?: string;
+              brainDumpCategory?: string;
+              title?: string;
+              todayMode?: string;
+              itemType?: string;
+              targetCount?: number;
+              recurrence?: string;
+              reminderMode?: string;
+              dueAtIso?: string;
+              isVital?: boolean;
+              notes?: string;
+              explanation?: string;
+            }>;
+          })
+        : {};
+
+      const nowMs = Date.now();
+      const validDestinations = new Set(['today', 'week', 'month', 'brain_dump']);
+      const validTypes = new Set(['one_off', 'repeating', 'counted', 'plan_ahead']);
+      const validRecurrences = new Set(['none', 'daily', 'weekly', 'monthly']);
+      const validModes = new Set(['once', 'daily_until_done', 'keep_nudging']);
+      const validDumpCats = new Set([
+        'unsorted',
+        'top_priority',
+        'contact',
+        'schedule',
+        'learn',
+        'create',
+        'top3',
+        'quick',
+        'self_care',
+      ]);
+
+      const items = (Array.isArray(parsed.items) ? parsed.items : [])
+        .slice(0, 10)
+        .filter((it) => typeof it.title === 'string' && it.title.trim().length > 0)
+        .map((it, idx) => {
+          const parsedDue = Date.parse(it.dueAtIso ?? '');
+          const dueAtMs = Number.isFinite(parsedDue) ? parsedDue : nowMs + 3_600_000;
+          const destination = validDestinations.has(it.destination ?? '')
+            ? it.destination!
+            : defaultDestination;
+          const itemType = validTypes.has(it.itemType ?? '') ? it.itemType! : 'one_off';
+          const recurrence = validRecurrences.has(it.recurrence ?? '') ? it.recurrence! : 'none';
+          const reminderMode = validModes.has(it.reminderMode ?? '') ? it.reminderMode! : 'daily_until_done';
+          const todayMode =
+            destination === 'today'
+              ? it.todayMode === 'before_time'
+                ? 'before_time'
+                : 'anytime'
+              : undefined;
+          const brainDumpCategory =
+            destination === 'brain_dump'
+              ? validDumpCats.has(it.brainDumpCategory ?? '')
+                ? it.brainDumpCategory!
+                : 'unsorted'
+              : undefined;
+
+          return {
+            tempId: `dot_img_${nowMs}_${idx}`,
+            destination,
+            brainDumpCategory,
+            title: String(it.title).trim().slice(0, 200),
+            todayMode,
+            repeatFrequencyMinutes: todayMode === 'before_time' ? 30 : undefined,
+            itemType,
+            targetCount:
+              itemType === 'counted' && typeof it.targetCount === 'number'
+                ? Math.min(200, Math.max(2, Math.round(it.targetCount)))
+                : undefined,
+            recurrence,
+            leadDaysBefore: itemType === 'plan_ahead' ? 5 : undefined,
+            leadTimesDays: itemType === 'plan_ahead' ? [5, 2, 0] : undefined,
+            reminderMode,
+            dueAtMs,
+            dueAtIso: new Date(dueAtMs).toISOString(),
+            isVital: Boolean(it.isVital),
+            notes: typeof it.notes === 'string' && it.notes.trim() ? it.notes.trim().slice(0, 300) : undefined,
+            explanation: (it.explanation ?? 'From your uploaded photo').slice(0, 140),
+            selected: true,
+          };
+        });
+
+      const summary =
+        typeof parsed.summary === 'string' && parsed.summary.trim()
+          ? parsed.summary.trim().slice(0, 800)
+          : 'Notes from your photo';
+
+      const finalItems =
+        items.length > 0
+          ? items
+          : [
+              {
+                tempId: `dot_img_${nowMs}_0`,
+                destination: defaultDestination,
+                brainDumpCategory: defaultDestination === 'brain_dump' ? 'unsorted' : undefined,
+                title: summary.slice(0, 180),
+                todayMode: defaultDestination === 'today' ? 'anytime' : undefined,
+                itemType: 'one_off',
+                recurrence: 'none',
+                reminderMode: 'daily_until_done',
+                dueAtMs: nowMs + 3_600_000,
+                dueAtIso: new Date(nowMs + 3_600_000).toISOString(),
+                isVital: false,
+                explanation: 'Captured from your photo',
+                selected: true,
+              },
+            ];
+
+      res.json({
+        rawTranscript: 'Photo upload',
+        cleanedTranscript: summary,
+        dotNote:
+          typeof parsed.dotNote === 'string' && parsed.dotNote.trim()
+            ? parsed.dotNote.trim().slice(0, 140)
+            : `I read ${finalItems.length} ${finalItems.length === 1 ? 'note' : 'notes'} from your page`,
+        items: finalItems,
+        source: 'gemini',
+      });
+    } catch {
+      res.json({ fallback: true, error: 'Could not read that image right now.' });
     }
   });
 

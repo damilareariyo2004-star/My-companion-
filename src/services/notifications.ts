@@ -2,6 +2,7 @@ import { getMessaging, getToken, isSupported as isMessagingSupported, onMessage 
 import { app, auth } from '../firebase';
 import type { ReminderItem, RoutineItem, RoutineLogItem } from '../types/companion';
 import { getLocalDateKey } from '../utils/routineEngine';
+import { detectInstallPlatform } from '../utils/pwaInstall';
 import { getOrCreateDeviceId } from './offlineStore';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -29,12 +30,37 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+export function isIOSBrowserNotStandalone(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { standalone?: boolean };
+  const info = detectInstallPlatform({
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    maxTouchPoints: navigator.maxTouchPoints,
+    matchMediaStandalone: window.matchMedia?.('(display-mode: standalone)').matches,
+    matchMediaFullscreen: window.matchMedia?.('(display-mode: fullscreen)').matches,
+    navigatorStandalone: nav.standalone,
+  });
+  return info.isIOS && !info.isStandalone;
+}
+
 export async function enableBackgroundPushNotifications(): Promise<{
   granted: boolean;
   endpoint: string;
   fcmToken: string;
+  iosNeedsInstall?: boolean;
   message: string;
 }> {
+  if (isIOSBrowserNotStandalone()) {
+    return {
+      granted: false,
+      endpoint: '',
+      fcmToken: '',
+      iosNeedsInstall: true,
+      message: 'On iPhone, tap Share -> Add to Home Screen first so Lock Screen notifications work.',
+    };
+  }
+
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return { granted: false, endpoint: '', fcmToken: '', message: 'Notifications are not supported in this browser.' };
   }
@@ -45,7 +71,7 @@ export async function enableBackgroundPushNotifications(): Promise<{
       granted: false,
       endpoint: '',
       fcmToken: '',
-      message: 'Notification permission was denied. Allow notifications in Chrome site settings.',
+      message: 'Notification permission was denied. Allow notifications in browser site settings.',
     };
   }
 
@@ -56,7 +82,7 @@ export async function enableBackgroundPushNotifications(): Promise<{
   try {
     if ('serviceWorker' in navigator && 'PushManager' in window) {
       const registration = await navigator.serviceWorker.ready;
-      const keyRes = await fetch('/api/push/vapid-public-key');
+      const keyRes = await fetch('/api/push/public-key');
       if (keyRes.ok) {
         const { publicKey } = (await keyRes.json()) as { publicKey?: string };
         if (publicKey) {
@@ -160,6 +186,7 @@ export async function syncScheduleToServer(params: {
       body: JSON.stringify({
         deviceId,
         timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        ianaTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         morningBriefingTime: params.morningBriefingTime,
         planTomorrowEnabled: params.planTomorrowEnabled ?? true,
         planTomorrowTime: params.planTomorrowTime ?? '21:00',
@@ -175,6 +202,10 @@ export async function syncScheduleToServer(params: {
             id: r.id,
             title: r.title,
             dueAtMs: r.dueAtMs,
+            triggerAtMs: r.triggerAtMs ?? r.dueAtMs,
+            deadlineAtMs: r.deadlineAtMs ?? r.dueAtMs,
+            triggerMode: r.triggerMode ?? 'exact',
+            notified: Boolean(r.notified),
             snoozedUntilMs: r.snoozedUntilMs,
             status: r.status,
             isVital: r.isVital,
@@ -196,6 +227,36 @@ export async function syncScheduleToServer(params: {
   } catch {
     // Silent offline fallback; retried on reconnect
   }
+}
+
+export async function sendTestPushRequest(delaySeconds: number = 15): Promise<{
+  ok: boolean;
+  scheduled: boolean;
+  sentCount: number;
+  message?: string;
+}> {
+  const deviceId = getOrCreateDeviceId();
+  const headers = await getAuthHeaders();
+  const res = await fetch('/api/push/test', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ deviceId, delaySeconds }),
+  });
+  if (!res.ok) {
+    return { ok: false, scheduled: false, sentCount: 0, message: 'Could not reach push server.' };
+  }
+  const data = (await res.json()) as {
+    sent?: boolean;
+    scheduled?: boolean;
+    sentCount?: number;
+    message?: string;
+  };
+  return {
+    ok: Boolean(data.sent || data.scheduled),
+    scheduled: Boolean(data.scheduled),
+    sentCount: Number(data.sentCount ?? (data.sent ? 1 : 0)),
+    message: data.message,
+  };
 }
 
 export async function dismissNotificationsByTag(tag: string): Promise<void> {
@@ -255,12 +316,12 @@ export async function showSwNotification(options: {
         actions?: Array<{ action: string; title: string }>;
       } = {
         body: options.body,
-        icon: '/pwa-192x192.png',
+        icon: '/icon-192.png',
         badge: '/badge-ring.png',
         tag,
         renotify: options.renotify ?? options.kind === 'alarm',
         requireInteraction: needsInteraction,
-        data: { kind: options.kind, id: options.id },
+        data: { kind: options.kind, id: options.id, url: '/?tab=today' },
         actions,
       };
       if (vibrate) {
@@ -276,7 +337,7 @@ export async function showSwNotification(options: {
   try {
     new Notification(options.title, {
       body: options.body,
-      icon: '/pwa-192x192.png',
+      icon: '/icon-192.png',
       badge: '/badge-ring.png',
       tag,
     });

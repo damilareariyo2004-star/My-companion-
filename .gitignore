@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+.companion-push-store.json
+.playwright-cli/
+

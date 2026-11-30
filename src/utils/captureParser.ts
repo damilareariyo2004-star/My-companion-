@@ -1,13 +1,18 @@
 import type {
   BrainDumpCategory,
+  CaptureIntent,
   DotCandidateItem,
+  DotClarificationPrompt,
   DotDestination,
+  DotDraftState,
+  DotTone,
   ItemScope,
   ItemType,
   ParsedCaptureResult,
   RecurrenceCycle,
   ReminderMode,
   TodayMode,
+  TriggerMode,
 } from '../types/companion';
 import { computeDueWindowEndMs } from './routineEngine';
 
@@ -321,7 +326,7 @@ function detectScope(lower: string, recurrence: RecurrenceCycle): {
     return { scope: 'month', hasExplicitWeekOrMonth: true };
   }
   if (
-    /\b(this\s+week|week\s+goal|by\s+sunday|before\s+sunday|next\s+few\s+days|sometime\s+this\s+week|weekly)\b/i.test(
+    /\b(this\s+week|before\s+this\s+week\s+runs\s+out|week\s+runs\s+out|end\s+of\s+(?:this\s+)?week|week\s+goal|by\s+sunday|before\s+sunday|next\s+few\s+days|sometime\s+this\s+week|weekly)\b/i.test(
       lower
     ) ||
     recurrence === 'weekly'
@@ -329,6 +334,80 @@ function detectScope(lower: string, recurrence: RecurrenceCycle): {
     return { scope: 'week', hasExplicitWeekOrMonth: true };
   }
   return { scope: 'today', hasExplicitWeekOrMonth: false };
+}
+
+export function computeExactVsAdvanceTrigger(params: {
+  utterance: string;
+  targetMs: number;
+  nowMs: number;
+}): { triggerAtMs: number; deadlineAtMs: number; triggerMode: TriggerMode } {
+  const { utterance, targetMs, nowMs } = params;
+  const lower = utterance.toLowerCase();
+
+  // Explicit advance phrase like "2 hours before" or "15 minutes before"
+  const customAdvanceMatch = lower.match(
+    new RegExp(`\\b(${NUMBER_WORD_PATTERN})\\s+(minutes?|mins?|hours?|hrs?)\\s+before\\b`, 'i')
+  );
+  if (customAdvanceMatch) {
+    const qty = parseQuantity(customAdvanceMatch[1]);
+    if (qty !== null && qty > 0) {
+      const leadMs = customAdvanceMatch[2].toLowerCase().startsWith('h')
+        ? Math.round(qty * 3_600_000)
+        : Math.round(qty * 60_000);
+      return {
+        triggerAtMs: Math.max(nowMs + 60_000, targetMs - leadMs),
+        deadlineAtMs: targetMs,
+        triggerMode: 'advance',
+      };
+    }
+  }
+
+  // Exact clock/time phrases explicitly requesting exact moment ("at", "once it is", "by", "in")
+  const hasExplicitExactCue = /\b(?:once\s+it\s+is|at|in)\b/i.test(lower);
+  const hasBeforeDeadlineCue =
+    /\bbefore\s+(?:(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)?)|noon|midnight)\b/i.test(lower) &&
+    !/\bbefore\s+(?:this\s+)?week\b/i.test(lower) &&
+    !/\bbefore\s+sunday\b/i.test(lower);
+
+  if (hasBeforeDeadlineCue && !hasExplicitExactCue) {
+    const diffMs = targetMs - nowMs;
+    if (diffMs <= 60_000) {
+      return { triggerAtMs: targetMs, deadlineAtMs: targetMs, triggerMode: 'advance' };
+    }
+    if (diffMs < 30 * 60_000) {
+      return {
+        triggerAtMs: Math.round(nowMs + diffMs / 2),
+        deadlineAtMs: targetMs,
+        triggerMode: 'advance',
+      };
+    }
+    return {
+      triggerAtMs: targetMs - 20 * 60_000,
+      deadlineAtMs: targetMs,
+      triggerMode: 'advance',
+    };
+  }
+
+  return {
+    triggerAtMs: targetMs,
+    deadlineAtMs: targetMs,
+    triggerMode: 'exact',
+  };
+}
+
+export function formatRelativeCountdown(targetMs: number, nowMs: number): string {
+  const diffMs = targetMs - nowMs;
+  if (diffMs <= 0) return 'right now';
+  const totalMinutes = Math.max(1, Math.round(diffMs / 60_000));
+  if (totalMinutes < 60) {
+    return totalMinutes === 1 ? 'in 1 minute' : `in ${totalMinutes} minutes`;
+  }
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  const hourStr = hours === 1 ? '1 hour' : `${hours} hours`;
+  if (mins === 0) return `in ${hourStr}`;
+  const minStr = mins === 1 ? '1 minute' : `${mins} minutes`;
+  return `in ${hourStr} ${minStr}`;
 }
 
 function extractTargetCount(text: string): number | undefined {
@@ -680,11 +759,18 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
   );
 
   const title = cleanTaskTitle(text, matchedPhrases);
+  const triggerInfo =
+    scope === 'today' && todayMode === 'before_time'
+      ? computeExactVsAdvanceTrigger({ utterance: text, targetMs: dueAtMs, nowMs })
+      : { triggerAtMs: dueAtMs, deadlineAtMs: dueAtMs, triggerMode: 'exact' as TriggerMode };
 
   return {
     title,
     dueAtMs,
     dueAtIso: new Date(dueAtMs).toISOString(),
+    triggerAtMs: triggerInfo.triggerAtMs,
+    deadlineAtMs: triggerInfo.deadlineAtMs,
+    triggerMode: triggerInfo.triggerMode,
     confidence,
     source: 'rule',
     isVital,
@@ -704,16 +790,39 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
 }
 
 function inferBrainDumpCategory(lower: string): BrainDumpCategory | null {
-  if (/\b(top\s+priority|main\s+focus|number\s+one)\b/i.test(lower)) return 'top_priority';
+  if (/\b(top\s+priority|main\s+focus|number\s+one|#1\s+focus)\b/i.test(lower)) return 'top_priority';
   if (/\b(learn|research|study|read\s+about|course|tutorial|look\s+into)\b/i.test(lower)) return 'learn';
   if (/\b(create|build|design|write|paint|craft|record|project)\b/i.test(lower)) return 'create';
-  if (/\b(self\s*care|rest|massage|nap|walk\s+in\s+the\s+park|treat\s+myself|journal|relax)\b/i.test(lower)) {
+  if (
+    /\b(self\s*care|rest|massage|nap|walk\s+in\s+the\s+park|treat\s+myself|journal|relax|for\s+myself|pamper)\b/i.test(
+      lower
+    )
+  ) {
     return 'self_care';
   }
   if (/\b(need\s+to\s+schedule|book\s+appointment|find\s+a\s+date|schedule\s+with)\b/i.test(lower)) {
     return 'schedule';
   }
+  if (/\b(call|text|email|reach\s+out|contact|reply\s+to)\b/i.test(lower)) {
+    return 'contact';
+  }
   return null;
+}
+
+const BRAIN_DUMP_CARD_LABELS: Record<BrainDumpCategory, string> = {
+  unsorted: 'Brain dump — quick thoughts',
+  top_priority: 'This week my #1 priority is',
+  contact: 'People to contact',
+  schedule: 'Things to schedule',
+  learn: 'Things to learn / research',
+  create: 'Things to make or build',
+  top3: 'Top 3 for this week',
+  quick: 'Quick tasks (<10 mins)',
+  self_care: 'This week I will take care of myself by',
+};
+
+function hasExplicitRoutineCue(lower: string): boolean {
+  return /\b(routine|habit|every\s+day|daily\s+routine)\b/i.test(lower);
 }
 
 /**
@@ -740,20 +849,32 @@ export function splitRambleOffline(
     const parsed = parseCaptureOffline(piece, nowMs);
     const lower = piece.toLowerCase();
     const explicitDumpCat = inferBrainDumpCategory(lower);
+    const explicitBrainDumpPhrase = /\bbrain\s*dump\b/i.test(lower);
+    const isTimed =
+      parsed.todayMode === 'before_time' ||
+      Boolean(parsed.matchedPhrase && parsed.scope === 'today');
 
     let destination: DotDestination = parsed.scope ?? 'today';
     let brainDumpCategory: BrainDumpCategory | undefined;
 
-    const isUnclear = !parsed.hasExplicitScopeOrTime && parsed.itemType === 'one_off';
-
-    if (
-      /\bbrain\s*dump\b/i.test(lower) ||
-      isUnclear ||
-      (explicitDumpCat &&
+    if (hasExplicitRoutineCue(lower) && !isTimed) {
+      destination = 'routines';
+    } else if (
+      explicitBrainDumpPhrase ||
+      (!isTimed &&
+        !parsed.hasExplicitScopeOrTime &&
         parsed.itemType === 'one_off' &&
-        !parsed.matchedPhrase &&
-        parsed.scope === 'today')
+        (pieces.length > 1 || Boolean(explicitDumpCat)))
     ) {
+      destination = 'brain_dump';
+      brainDumpCategory = explicitDumpCat ?? 'unsorted';
+    } else if (
+      !parsed.hasExplicitScopeOrTime &&
+      parsed.itemType === 'one_off' &&
+      !isTimed &&
+      pieces.length === 1
+    ) {
+      // Single open-ended phrase without explicit destination/time: suggest Brain Dump (or explicit category) for Yes/No check
       destination = 'brain_dump';
       brainDumpCategory = explicitDumpCat ?? 'unsorted';
     }
@@ -766,18 +887,29 @@ export function splitRambleOffline(
       todayMode === 'before_time' ? parsed.repeatFrequencyMinutes ?? 30 : undefined;
 
     const hints: string[] = [];
-    if (destination === 'brain_dump') {
+    if (destination === 'routines') {
+      hints.push('Daily Routine');
+    } else if (destination === 'brain_dump') {
       hints.push(
         `Brain Dump (${brainDumpCategory === 'unsorted' ? 'Unsorted' : brainDumpCategory?.replace('_', ' ') || 'Unsorted'})`
       );
     } else {
+      const triggerClock = parsed.triggerAtMs
+        ? new Date(parsed.triggerAtMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        : null;
+      const dueClock = new Date(parsed.dueAtMs).toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
       hints.push(
         scopeForDesc === 'month'
           ? 'This month'
           : scopeForDesc === 'week'
           ? 'This week'
           : todayMode === 'before_time'
-          ? `Before ${new Date(parsed.dueAtMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · every ${repeatFrequencyMinutes}m`
+          ? parsed.triggerMode === 'advance' && triggerClock
+            ? `Alert at ${triggerClock} · Before ${dueClock}`
+            : `At ${dueClock} · every ${repeatFrequencyMinutes}m`
           : 'Anytime today'
       );
     }
@@ -786,7 +918,7 @@ export function splitRambleOffline(
     } else if (itemType === 'plan_ahead') {
       const leadList = parsed.leadTimesDays?.length ? parsed.leadTimesDays : [parsed.leadDaysBefore ?? 5, 2, 0];
       hints.push(`Plan ahead (${leadList.map((d) => (d === 0 ? 'due day' : `${d}d`)).join(', ')})`);
-    } else if (itemType === 'repeating') {
+    } else if (itemType === 'repeating' && destination !== 'routines') {
       hints.push(`Repeating (${parsed.recurrence || 'daily'})`);
     }
 
@@ -817,6 +949,9 @@ export function splitRambleOffline(
       reminderMode: parsed.reminderMode ?? 'once',
       dueAtMs: parsed.dueAtMs,
       dueAtIso: parsed.dueAtIso,
+      triggerAtMs: parsed.triggerAtMs,
+      deadlineAtMs: parsed.deadlineAtMs,
+      triggerMode: parsed.triggerMode,
       isVital: parsed.isVital,
       notes: parsed.notes,
       explanation: hints.join(' · '),
@@ -826,14 +961,87 @@ export function splitRambleOffline(
   });
 }
 
+function detectYesNoClarification(
+  cleanedText: string,
+  items: DotCandidateItem[]
+): DotClarificationPrompt | undefined {
+  if (items.length !== 1) return undefined;
+  const item = items[0];
+  const lower = cleanedText.toLowerCase();
+
+  // Never interrupt explicit Brain Dump commands or explicit timed/routine captures
+  if (/\bbrain\s*dump\b/i.test(lower)) return undefined;
+  if (item.destination === 'routines' || hasExplicitRoutineCue(lower)) return undefined;
+  if (item.destination === 'today' && item.todayMode === 'before_time') return undefined;
+
+  const explicitDumpCat = inferBrainDumpCategory(lower);
+
+  // Ambiguous "before this week runs out" / "this week" paired with personal care/self-care intent
+  if (
+    item.destination === 'week' &&
+    explicitDumpCat === 'self_care'
+  ) {
+    const cardLabel = BRAIN_DUMP_CARD_LABELS.self_care;
+    return {
+      question: `Should I add "${item.title}" to "${cardLabel}" in your Brain Dump?`,
+      suggestedTitle: item.title,
+      suggestedDestination: 'brain_dump',
+      suggestedBrainDumpCategory: 'self_care',
+    };
+  }
+
+  // Standalone open-ended utterance without explicit scope, time, or destination command
+  const hasExplicitPlaceCue = /\b(?:today|this\s+week|this\s+month|every|routine|habit)\b/i.test(
+    lower
+  );
+  if (
+    !hasExplicitPlaceCue &&
+    item.itemType === 'one_off' &&
+    item.destination === 'brain_dump'
+  ) {
+    const cat = item.brainDumpCategory ?? 'unsorted';
+    if (cat !== 'unsorted') {
+      const cardLabel = BRAIN_DUMP_CARD_LABELS[cat];
+      return {
+        question: `Should I add "${item.title}" to "${cardLabel}" in your Brain Dump?`,
+        suggestedTitle: item.title,
+        suggestedDestination: 'brain_dump',
+        suggestedBrainDumpCategory: cat,
+      };
+    }
+    return {
+      question: `Should I add "${item.title}" to Today or keep it in your Brain Dump?`,
+      suggestedTitle: item.title,
+      suggestedDestination: 'today',
+    };
+  }
+
+  return undefined;
+}
+
 export function interpretCaptureOffline(
   rawInput: string,
   nowMs: number = Date.now()
-): import('../types/companion').DotDraftState {
+): DotDraftState {
   const cleaned = cleanSpokenDictationOffline(rawInput);
   const items = splitRambleOffline(cleaned.cleanedText || rawInput, nowMs);
+  const yesNoClarification = cleaned.clarificationQuestion
+    ? undefined
+    : detectYesNoClarification(cleaned.cleanedText || rawInput, items);
+
+  // If yesNoClarification prefers Brain Dump self_care or Today, align default item preview
+  if (yesNoClarification) {
+    items[0] = {
+      ...items[0],
+      destination: yesNoClarification.suggestedDestination,
+      brainDumpCategory: yesNoClarification.suggestedBrainDumpCategory,
+    };
+  }
+
   const dotNote = cleaned.clarificationQuestion
     ? 'I picked the most likely time — please check'
+    : yesNoClarification
+    ? 'Quick check before I save this'
     : 'I cleaned this up for you';
   return {
     rawTranscript: cleaned.rawText,
@@ -841,6 +1049,7 @@ export function interpretCaptureOffline(
     dotNote,
     clarificationQuestion: cleaned.clarificationQuestion,
     suggestedOptions: cleaned.suggestedOptions,
+    yesNoClarification,
     items,
     source: 'rule',
   };
@@ -863,3 +1072,164 @@ export function formatExactTime(ms: number, nowMs: number = Date.now()): string 
   const dateStr = target.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
   return `${dateStr} · ${timeStr}`;
 }
+
+const EXPLICIT_CAPTURE_COMMAND_REGEX =
+  /\b(?:remind me|set a reminder|remember to|don'?t forget to|note to self|add\s+.+\s+to\s+(?:brain\s*dump|today|this\s+week|this\s+month|my\s+week|my\s+month|routines?)|put\s+.+\s+(?:in|on)\s+(?:brain\s*dump|today))\b/i;
+
+const EXPLICIT_TIME_COMMAND_REGEX =
+  /\b(?:at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|by\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|before\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|in\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|half\s+an?)\s+(?:minutes?|mins?|hours?|hrs?)|every\s+(?:day|morning|night|week|month|\d+\s*(?:mins?|minutes?|hours?))|tomorrow\s+(?:at|morning|afternoon|evening|night))\b/i;
+
+const CONVERSATIONAL_CHAT_REGEX =
+  /^(?:hey\s+dot[\s,]+|dot[\s,]+)?(?:help\s+me\b|can\s+you\b|could\s+you\b|would\s+you\b|will\s+you\b|what\s+(?:should|can|do|is|are|was|were|would)\b|how\s+(?:do|can|should|would|to)\b|why\s+(?:do|did|is|are|am)\b|who\s+is\b|when\s+(?:is|should|was|do)\b|where\s+(?:is|can|should)\b|explain\b|draft\b|write\s+(?:me|a|an|this)\b|rewrite\b|polish\b|summarize\b|summarise\b|give\s+me\s+(?:advice|tips|ideas)\b|talk\s+to\s+me\b|suggest\b|brainstorm\b|solve\b|calculate\b|tell\s+me\b|i\s+(?:feel|am\s+feeling|'m\s+feeling)\b|i'?m\s+(?:stressed|anxious|overwhelmed|tired|sad|stuck|low|nervous|worried)\b)/i;
+
+/**
+ * Classifies whether a user utterance should route to Dot's task/reminder capture flow
+ * or open the conversational "Ask Dot" assistant drawer.
+ * Explicit task/reminder commands always stay on 'capture' so existing workflows never regress.
+ */
+export function classifyCaptureIntentOffline(rawInput: string): CaptureIntent {
+  const clean = rawInput.trim();
+  if (!clean) return 'capture';
+
+  if (EXPLICIT_CAPTURE_COMMAND_REGEX.test(clean)) {
+    return 'capture';
+  }
+
+  // Questions or conversational assistance without explicit reminder scheduling go to Ask Dot
+  if (clean.endsWith('?') && !EXPLICIT_TIME_COMMAND_REGEX.test(clean)) {
+    return 'chat';
+  }
+
+  if (CONVERSATIONAL_CHAT_REGEX.test(clean) && !EXPLICIT_TIME_COMMAND_REGEX.test(clean)) {
+    return 'chat';
+  }
+
+  // Mid-sentence explicit help/drafting prompts like "I got an angry message, help me reply"
+  if (
+    /\b(?:help\s+me\s+(?:draft|write|reply|figure|plan|understand|solve)|what\s+should\s+i\s+(?:do|focus|say|reply)|give\s+me\s+advice)\b/i.test(
+      clean
+    ) &&
+    !EXPLICIT_TIME_COMMAND_REGEX.test(clean)
+  ) {
+    return 'chat';
+  }
+
+  return 'capture';
+}
+
+const DESTINATION_SPOKEN_LABELS: Record<DotDestination, string> = {
+  today: 'Today',
+  week: 'This week',
+  month: 'This month',
+  routines: 'Routines',
+  brain_dump: 'Brain Dump',
+};
+
+export function formatPersonalizedConfirmation(
+  preferredName: string | undefined | null,
+  items: Array<{
+    title: string;
+    destination?: DotDestination;
+    todayMode?: TodayMode;
+    dueAtMs?: number;
+    triggerAtMs?: number;
+    deadlineAtMs?: number;
+    triggerMode?: TriggerMode;
+  }>,
+  tone: DotTone = 'gentle',
+  nowMs?: number
+): string {
+  const firstName = preferredName?.trim().split(/\s+/)[0];
+  const nameComma = firstName ? `, ${firstName}` : '';
+
+  if (items.length === 0) {
+    return firstName ? `All saved, ${firstName}.` : 'All saved.';
+  }
+
+  if (items.length === 1) {
+    const item = items[0];
+    const destLabel = item.destination ? DESTINATION_SPOKEN_LABELS[item.destination] : 'your planner';
+
+    if (
+      item.destination === 'today' &&
+      item.todayMode === 'before_time' &&
+      typeof item.dueAtMs === 'number' &&
+      Number.isFinite(item.dueAtMs)
+    ) {
+      const deadlineMs = item.deadlineAtMs ?? item.dueAtMs;
+      const alertMs =
+        item.triggerMode === 'advance' && typeof item.triggerAtMs === 'number'
+          ? item.triggerAtMs
+          : item.dueAtMs;
+      const timeText = new Date(deadlineMs).toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      const alertText = new Date(alertMs).toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+
+      if (typeof nowMs === 'number' && Number.isFinite(nowMs)) {
+        const countdown = alertMs > nowMs ? formatRelativeCountdown(alertMs, nowMs) : '';
+        const countdownSuffix = countdown ? `—that's ${countdown}` : '';
+        const namePart = firstName ? ` ${firstName}` : '';
+        if (item.triggerMode === 'advance' && alertMs < deadlineMs) {
+          return `Done${namePart}, I'll alert you at ${alertText} before your ${timeText} deadline${countdownSuffix}.`;
+        }
+        return `Done${namePart}, I've set your reminder to ${item.title.toLowerCase()} at ${timeText}${countdownSuffix}.`;
+      }
+
+      if (tone === 'direct') {
+        return `Set${nameComma}. ${item.title} at ${timeText}.`;
+      }
+      if (tone === 'focused') {
+        return `Got it${nameComma}. Reminder set for ${timeText}: ${item.title}.`;
+      }
+      return `Okay${nameComma}, I've set a reminder for ${timeText}. You're all set.`;
+    }
+
+    if (tone === 'direct') {
+      return `Saved${nameComma}. ${item.title} is in ${destLabel}.`;
+    }
+    if (tone === 'focused') {
+      return `Locked in${nameComma}: ${item.title} for ${destLabel}.`;
+    }
+    return `Got it${nameComma}! I added ${item.title} to ${destLabel} for you.`;
+  }
+
+  if (tone === 'direct') {
+    return `Saved ${items.length} items${nameComma}.`;
+  }
+  if (tone === 'focused') {
+    return `All set${nameComma} — ${items.length} items added to your plan.`;
+  }
+  return `Got it${nameComma}! I saved all ${items.length} items to your planner.`;
+}
+
+export function classifyDotChatFailure(
+  isNavigatorOnline: boolean,
+  preferredName?: string | null
+): { isOffline: boolean; isError: boolean; content: string; spokenReply: string } {
+  const firstName = preferredName?.trim().split(/\s+/)[0];
+  if (!isNavigatorOnline) {
+    const offlineContent = firstName
+      ? `You appear to be offline right now, ${firstName}. Once you're back online, tap below to send this to Dot.`
+      : `You appear to be offline right now. Once you're back online, tap below to send this to Dot.`;
+    return {
+      isOffline: true,
+      isError: true,
+      content: offlineContent,
+      spokenReply: offlineContent,
+    };
+  }
+  const retryText = "I didn't catch that—tap to retry.";
+  return {
+    isOffline: false,
+    isError: true,
+    content: retryText,
+    spokenReply: "I didn't catch that. Tap to retry.",
+  };
+}
+
+

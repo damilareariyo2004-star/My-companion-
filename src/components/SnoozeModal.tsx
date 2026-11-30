@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Clock, Moon, Sparkles, Sun, X } from 'lucide-react';
 import { getSmartSnoozeSuggestion, getSnoozePresets } from '../utils/routineEngine';
-import { playSound } from '../services/soundEngine';
+import { playUiSound } from '../services/soundEngine';
 
 export interface SnoozeTarget {
   kind: 'reminder' | 'routine' | 'brain_dump';
@@ -70,7 +70,7 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              playSound('pop');
+              playUiSound('drawerClose');
               onClose();
             }}
             aria-label="Close snooze options"
@@ -121,7 +121,7 @@ export const SnoozeModal: React.FC<SnoozeModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              playSound('pop');
+              playUiSound('chip');
               setShowCustom((v) => !v);
             }}
             className={`chunky-btn border-2 px-3.5 py-2.5 text-left flex flex-col justify-center ${

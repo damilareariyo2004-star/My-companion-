@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  classifyCaptureIntentOffline,
+  classifyDotChatFailure,
   cleanSpokenDictationOffline,
   formatExactTime,
+  formatPersonalizedConfirmation,
   interpretCaptureOffline,
   parseCaptureOffline,
   splitRambleOffline,
 } from './captureParser';
+import { buildDotVoicePreviewLine } from '../services/dotVoice';
+import { computeScaledDimensions, isSupportedImageFile } from './imageCompress';
 
 const BASE_NOW = new Date(2026, 10, 24, 12, 30, 0, 0).getTime(); // Nov 24, 2026 12:30 PM
 
@@ -134,3 +139,79 @@ test('formats exact time labels for today and tomorrow', () => {
   const tomorrowLabel = formatExactTime(new Date(2026, 10, 25, 7, 0, 0, 0).getTime(), BASE_NOW);
   assert.ok(tomorrowLabel.startsWith('Tomorrow · '));
 });
+
+test('routes task/reminder commands to capture and questions/advice to Ask Dot chat', () => {
+  assert.equal(classifyCaptureIntentOffline('Remind me to eat at 11 AM'), 'capture');
+  assert.equal(classifyCaptureIntentOffline('Add call Sarah to Brain Dump'), 'capture');
+  assert.equal(classifyCaptureIntentOffline('Pray by 8:45 PM'), 'capture');
+  assert.equal(classifyCaptureIntentOffline('Buy milk'), 'capture');
+
+  assert.equal(classifyCaptureIntentOffline('Help me draft this email to my boss'), 'chat');
+  assert.equal(classifyCaptureIntentOffline('I feel overwhelmed today, what should I focus on?'), 'chat');
+  assert.equal(classifyCaptureIntentOffline('Can you explain how to prioritize my week?'), 'chat');
+  assert.equal(classifyCaptureIntentOffline('What are three quick wins I can finish right now?'), 'chat');
+});
+
+test('formats personalized spoken confirmations respecting name, tone, and timed reminder time', () => {
+  const gentle = formatPersonalizedConfirmation(
+    'Jimmy Okoro',
+    [{ title: 'Eat lunch', destination: 'today' }],
+    'gentle'
+  );
+  assert.equal(gentle, 'Got it, Jimmy! I added Eat lunch to Today for you.');
+
+  const timedGentle = formatPersonalizedConfirmation(
+    'Jimmy Okoro',
+    [
+      {
+        title: 'Take break',
+        destination: 'today',
+        todayMode: 'before_time',
+        dueAtMs: new Date(2026, 10, 24, 11, 45, 0, 0).getTime(),
+      },
+    ],
+    'gentle'
+  );
+  assert.equal(timedGentle, "Okay, Jimmy, I've set a reminder for 11:45 AM. You're all set.");
+
+  const direct = formatPersonalizedConfirmation(
+    'Jimmy',
+    [{ title: 'Call Sarah', destination: 'brain_dump' }],
+    'direct'
+  );
+  assert.equal(direct, 'Saved, Jimmy. Call Sarah is in Brain Dump.');
+});
+
+test('distinguishes online API errors from true offline state in Ask Dot chat', () => {
+  const onlineErr = classifyDotChatFailure(true, 'Jimmy');
+  assert.equal(onlineErr.isOffline, false);
+  assert.equal(onlineErr.isError, true);
+  assert.equal(onlineErr.content, "I didn't catch that—tap to retry.");
+  assert.ok(!onlineErr.content.toLowerCase().includes('offline'));
+
+  const offlineErr = classifyDotChatFailure(false, 'Jimmy');
+  assert.equal(offlineErr.isOffline, true);
+  assert.equal(offlineErr.isError, true);
+  assert.ok(offlineErr.content.includes('offline'));
+});
+
+test('builds personalized Dot voice preview greeting', () => {
+  assert.equal(
+    buildDotVoicePreviewLine('Jimmy Okoro'),
+    "Hey Jimmy, I'm Dot. Ready to make today feel calm and clear?"
+  );
+  assert.equal(
+    buildDotVoicePreviewLine(),
+    "Hey there, I'm Dot. Ready to make today feel calm and clear?"
+  );
+});
+
+test('imageCompress helpers validate image types and scale large dimensions proportionally', () => {
+  assert.equal(isSupportedImageFile({ type: 'image/jpeg', name: 'notes.jpg' }), true);
+  assert.equal(isSupportedImageFile({ type: '', name: 'page.PNG' }), true);
+  assert.equal(isSupportedImageFile({ type: 'application/pdf', name: 'doc.pdf' }), false);
+
+  assert.deepEqual(computeScaledDimensions(2800, 1400, 1400), { width: 1400, height: 700 });
+  assert.deepEqual(computeScaledDimensions(800, 600, 1400), { width: 800, height: 600 });
+});
+

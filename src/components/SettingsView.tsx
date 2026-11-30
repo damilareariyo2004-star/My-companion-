@@ -9,21 +9,26 @@ import {
   CheckCircle2,
   Clock,
   Coffee,
+  Copy,
+  ExternalLink,
   HelpCircle,
   Lock,
   LogIn,
   LogOut,
   MoonStar,
-  RefreshCw,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Sun,
+  UserRound,
   Vibrate,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import type { AuthErrorInfo } from '../utils/authErrors';
 import type {
+  DotTone,
+  DotVoiceGender,
   NextReminderPreviewItem,
   ReminderItem,
   RoutineItem,
@@ -34,7 +39,15 @@ import {
   buildMorningBriefingSummary,
   formatTimeOfDay12h,
 } from '../utils/routineEngine';
-import { playSound, triggerAppVibration } from '../services/soundEngine';
+import { playSound, playUiSound, triggerAppVibration } from '../services/soundEngine';
+import {
+  getDotPlaybackState,
+  previewDotVoice,
+  primeDotAudioPlayer,
+  stopDotSpeaking,
+  subscribeDotPlaybackState,
+  type DotPlaybackStatus,
+} from '../services/dotVoice';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
@@ -45,7 +58,6 @@ interface SettingsViewProps {
   nextReminders?: NextReminderPreviewItem[];
   user: User | null;
   isOnline: boolean;
-  pendingSyncCount: number;
   notificationPermission: NotificationPermission | 'unsupported';
   onBack: () => void;
   onUpdateBriefingTime: (hhmm: string) => void;
@@ -61,11 +73,18 @@ interface SettingsViewProps {
   onSendTestPush: () => Promise<string>;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
-  onSyncNow: () => Promise<void>;
   onOpenHelp: () => void;
+  authErrorInfo?: AuthErrorInfo | null;
+  isSigningIn?: boolean;
 }
 
 const BRIEFING_PRESETS = ['05:30', '06:00', '07:00', '08:00'];
+const PRONOUN_OPTIONS = ['He / Him', 'She / Her', 'They / Them', 'Prefer not to say'];
+const DOT_TONE_OPTIONS: Array<{ id: DotTone; label: string }> = [
+  { id: 'gentle', label: 'Gentle' },
+  { id: 'focused', label: 'Focused' },
+  { id: 'direct', label: 'Direct' },
+];
 
 const ToggleSwitch: React.FC<{
   checked: boolean;
@@ -106,7 +125,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   nextReminders = [],
   user,
   isOnline,
-  pendingSyncCount,
   notificationPermission,
   onBack,
   onUpdateBriefingTime,
@@ -118,17 +136,43 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSendTestPush,
   onSignIn,
   onSignOut,
-  onSyncNow,
   onOpenHelp,
+  authErrorInfo = null,
+  isSigningIn = false,
 }) => {
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
   const [briefingSentNote, setBriefingSentNote] = useState<string | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [copiedHost, setCopiedHost] = useState(false);
+  const [playbackStatus, setPlaybackStatus] = useState<DotPlaybackStatus>(
+    () => getDotPlaybackState().status
+  );
+  const [profileSavedNote, setProfileSavedNote] = useState(false);
+  const [preferredNameDraft, setPreferredNameDraft] = useState(preferences.preferredName ?? '');
+  const [pronounsDraft, setPronounsDraft] = useState(preferences.pronouns ?? '');
+  const [dailyFocusDraft, setDailyFocusDraft] = useState(preferences.dailyFocus ?? '');
   const [aiStatus, setAiStatus] = useState<{
     connected: boolean | null;
     label: string;
     whereToAdd?: string;
   }>({ connected: null, label: 'Checking...' });
+
+  useEffect(() => {
+    return subscribeDotPlaybackState((snap) => {
+      setPlaybackStatus(snap.status);
+    });
+  }, []);
+
+  useEffect(() => {
+    setPreferredNameDraft(preferences.preferredName ?? '');
+  }, [preferences.preferredName]);
+
+  useEffect(() => {
+    setPronounsDraft(preferences.pronouns ?? '');
+  }, [preferences.pronouns]);
+
+  useEffect(() => {
+    setDailyFocusDraft(preferences.dailyFocus ?? '');
+  }, [preferences.dailyFocus]);
 
   useEffect(() => {
     let active = true;
@@ -184,20 +228,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleSendBriefing = async () => {
-    playSound('pop');
+    playUiSound('tap');
     await onSendBriefingNow();
     setBriefingSentNote('Morning summary preview sent.');
     setTimeout(() => setBriefingSentNote(null), 4000);
   };
 
-  const handleSyncClick = async () => {
-    playSound('pop');
-    setIsSyncing(true);
-    try {
-      await onSyncNow();
-    } finally {
-      setIsSyncing(false);
-    }
+  const triggerVoiceSample = (gender: DotVoiceGender) => {
+    primeDotAudioPlayer();
+    void previewDotVoice(
+      gender,
+      preferences.dotTone ?? 'gentle',
+      preferredNameDraft || user?.displayName || undefined,
+      typeof preferences.soundVolume === 'number' ? preferences.soundVolume : 0.85,
+      isOnline
+    );
   };
 
   return (
@@ -239,6 +284,216 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <HelpCircle className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
         </button>
+      </div>
+
+      {/* SECTION 0: PERSONALIZATION & DOT'S VOICE */}
+      <div data-testid="settings-personalization-section" className="space-y-3">
+        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+          Personalization &amp; Dot’s Voice
+        </p>
+
+        <div className="chunky-card p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <UserRound className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-black text-slate-900">Your profile for Dot</h2>
+                <p className="text-xs font-bold text-slate-600">
+                  How Dot addresses you, remembers your goals, and speaks aloud
+                </p>
+              </div>
+            </div>
+            {profileSavedNote && (
+              <span className="text-xs font-black text-[#15803D] shrink-0">Saved</span>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor="settings-preferred-name" className="block text-xs font-extrabold text-slate-700">
+                Preferred name
+              </label>
+              <input
+                id="settings-preferred-name"
+                data-testid="settings-preferred-name"
+                type="text"
+                maxLength={80}
+                value={preferredNameDraft}
+                onChange={(e) => setPreferredNameDraft(e.target.value)}
+                onBlur={() => {
+                  const trimmed = preferredNameDraft.trim();
+                  if (trimmed !== (preferences.preferredName ?? '')) {
+                    onUpdatePlannerSettings({ preferredName: trimmed });
+                    setProfileSavedNote(true);
+                    setTimeout(() => setProfileSavedNote(false), 2000);
+                  }
+                }}
+                placeholder={user?.displayName?.split(/\s+/)[0] || 'What should Dot call you?'}
+                className="w-full min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-extrabold text-slate-700">Gender / Pronouns</span>
+              <div className="flex flex-wrap gap-2">
+                {PRONOUN_OPTIONS.map((opt) => {
+                  const active = pronounsDraft === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        playSound('pop');
+                        setPronounsDraft(opt);
+                        onUpdatePlannerSettings({ pronouns: opt });
+                        setProfileSavedNote(true);
+                        setTimeout(() => setProfileSavedNote(false), 2000);
+                      }}
+                      className={`min-h-[44px] rounded-[14px] border-2 px-3 text-xs font-black transition ${
+                        active
+                          ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
+                          : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="settings-daily-focus" className="block text-xs font-extrabold text-slate-700">
+                Main daily focus or goals
+              </label>
+              <textarea
+                id="settings-daily-focus"
+                data-testid="settings-daily-focus"
+                rows={2}
+                maxLength={300}
+                value={dailyFocusDraft}
+                onChange={(e) => setDailyFocusDraft(e.target.value)}
+                onBlur={() => {
+                  const trimmed = dailyFocusDraft.trim();
+                  if (trimmed !== (preferences.dailyFocus ?? '')) {
+                    onUpdatePlannerSettings({ dailyFocus: trimmed });
+                    setProfileSavedNote(true);
+                    setTimeout(() => setProfileSavedNote(false), 2000);
+                  }
+                }}
+                placeholder="e.g. Stay consistent with routines and finish key priorities calmly"
+                className="w-full rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2.5 text-sm font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="pt-1 border-t border-[#DCE6F8] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-slate-700">Dot’s voice</span>
+                <button
+                  type="button"
+                  data-testid="settings-preview-voice-btn"
+                  onClick={() => {
+                    playUiSound('tap');
+                    triggerVoiceSample(preferences.dotVoiceGender === 'male' ? 'male' : 'female');
+                  }}
+                  className={`chunky-btn min-h-[44px] px-3.5 text-xs font-black inline-flex items-center gap-1.5 ${
+                    playbackStatus === 'playing' ? 'chunky-btn-primary' : 'chunky-btn-soft'
+                  }`}
+                >
+                  <Volume2
+                    className={`w-4 h-4 ${
+                      playbackStatus === 'playing' ? 'text-white animate-pulse' : 'text-[#1D4ED8]'
+                    }`}
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {playbackStatus === 'playing'
+                      ? 'Speaking...'
+                      : playbackStatus === 'loading'
+                      ? 'Loading voice...'
+                      : 'Preview voice'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {(['female', 'male'] as DotVoiceGender[]).map((g) => {
+                  const active = (preferences.dotVoiceGender ?? 'female') === g;
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      data-testid={`settings-voice-${g}`}
+                      onClick={() => {
+                        playUiSound('chip');
+                        onUpdatePlannerSettings({ dotVoiceGender: g });
+                        triggerVoiceSample(g);
+                      }}
+                      className={`min-h-[44px] rounded-[14px] border-2 px-3 text-xs font-black capitalize transition ${
+                        active
+                          ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
+                          : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                      }`}
+                    >
+                      {g} voice
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-extrabold text-slate-700">Dot’s tone</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {DOT_TONE_OPTIONS.map((t) => {
+                    const active = (preferences.dotTone ?? 'gentle') === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        data-testid={`settings-tone-${t.id}`}
+                        onClick={() => {
+                          playSound('pop');
+                          onUpdatePlannerSettings({ dotTone: t.id });
+                        }}
+                        className={`min-h-[44px] rounded-[14px] border-2 px-2 text-xs font-black transition ${
+                          active
+                            ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
+                            : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div>
+                  <p className="text-sm font-black text-slate-900">Mute Dot’s spoken replies</p>
+                  <p className="text-xs font-bold text-slate-600">
+                    {preferences.dotVoiceMuted
+                      ? 'Dot replies silently in text'
+                      : 'Dot speaks warm replies & confirmations aloud'}
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={Boolean(preferences.dotVoiceMuted)}
+                  label="Mute Dot spoken replies"
+                  testId="settings-voice-mute-switch"
+                  onChange={(next) => {
+                    playSound('pop');
+                    if (next) stopDotSpeaking();
+                    onUpdatePlannerSettings({ dotVoiceMuted: next });
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* SECTION A: NOTIFICATIONS */}
@@ -602,20 +857,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </div>
                 <div>
-                  <p className="text-sm font-black text-slate-900">Sounds</p>
+                  <p className="text-sm font-black text-slate-900">UI Sounds</p>
                   <p className="text-xs font-bold text-slate-600">
-                    {soundEnabled ? 'Soft feedback chimes on' : 'Muted everywhere'}
+                    {soundEnabled ? 'Tactile tap sounds & completion chimes on' : 'Muted everywhere'}
                   </p>
                 </div>
               </div>
 
               <ToggleSwitch
                 checked={soundEnabled}
-                label="Toggle Sounds"
+                label="Toggle UI Sounds"
                 testId="sounds-switch"
                 onChange={(next) => {
                   onUpdateSoundSettings({ soundEnabled: next });
-                  if (next) setTimeout(() => playSound('pop', true), 20);
+                  if (next) setTimeout(() => playUiSound('chip', true), 20);
                 }}
               />
             </div>
@@ -794,9 +1049,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <ShieldCheck className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-black text-slate-900">Backup &amp; account</p>
+                <p className="text-sm font-black text-slate-900">Cloud account</p>
                 <p className="text-xs font-bold text-slate-600 truncate">
-                  {pendingSyncCount > 0 ? `${pendingSyncCount} waiting for internet` : 'All saved on phone'}
+                  {user
+                    ? 'Synced automatically with your Google account'
+                    : 'Sign in with Google to sync automatically'}
                 </p>
               </div>
             </div>
@@ -815,17 +1072,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
-                  disabled={!isOnline || isSyncing}
-                  onClick={() => void handleSyncClick()}
-                  className="chunky-btn chunky-btn-soft inline-flex items-center gap-2 px-4 text-xs font-black disabled:opacity-40"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} strokeWidth={2.2} aria-hidden="true" />
-                  <span>{isSyncing ? 'Backing up...' : 'Backup now'}</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => {
-                    playSound('pop');
+                    playUiSound('tap');
                     void onSignOut();
                   }}
                   className="chunky-btn chunky-btn-soft inline-flex items-center gap-2 px-4 text-xs font-black text-slate-700"
@@ -836,17 +1084,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                playSound('pop');
-                void onSignIn();
-              }}
-              className="chunky-btn chunky-btn-primary inline-flex items-center justify-center gap-2 px-5 text-sm font-black"
-            >
-              <LogIn className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
-              <span>Sign in with Google to back up</span>
-            </button>
+            <div className="space-y-3">
+              <button
+                type="button"
+                disabled={isSigningIn}
+                data-testid="settings-google-signin-btn"
+                onClick={() => {
+                  playSound('pop');
+                  void onSignIn();
+                }}
+                className="chunky-btn chunky-btn-primary inline-flex items-center justify-center gap-2 px-5 text-sm font-black disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+                <span>{isSigningIn ? 'Opening Google Sign-In...' : 'Sign in with Google to back up'}</span>
+              </button>
+
+              {authErrorInfo && (
+                <div
+                  role="alert"
+                  data-testid="settings-auth-error"
+                  className="rounded-[14px] bg-[#FFF7ED] border-2 border-[#FED7AA] p-4 space-y-2.5 text-xs"
+                >
+                  <p className="font-black text-[#C2410C]">{authErrorInfo.title}</p>
+                  <p className="font-bold text-slate-700 leading-relaxed">{authErrorInfo.message}</p>
+
+                  {authErrorInfo.actionType === 'unauthorized_domain' && authErrorInfo.hostname && (
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSound('pop');
+                          if (navigator.clipboard?.writeText) {
+                            void navigator.clipboard.writeText(authErrorInfo.hostname!).then(() => {
+                              setCopiedHost(true);
+                              setTimeout(() => setCopiedHost(false), 2500);
+                            });
+                          }
+                        }}
+                        className="min-h-[40px] rounded-xl bg-white border-2 border-[#FED7AA] px-3 text-xs font-black text-[#C2410C] inline-flex items-center gap-1.5"
+                      >
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{copiedHost ? 'Copied domain!' : `Copy ${authErrorInfo.hostname}`}</span>
+                      </button>
+                      {authErrorInfo.consoleUrl && (
+                        <a
+                          href={authErrorInfo.consoleUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[40px] rounded-xl bg-[#1D4ED8] text-white px-3 text-xs font-black inline-flex items-center gap-1.5"
+                        >
+                          <span>Firebase Authorized Domains</span>
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {authErrorInfo.actionType === 'popup_blocked_iframe' && typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] rounded-xl bg-[#1D4ED8] text-white px-3.5 text-xs font-black inline-flex items-center gap-1.5"
+                    >
+                      <span>Open Companion in new tab</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -863,10 +1170,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Smartphone className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-black text-slate-900">Install on phone</p>
+              <p className="text-sm font-black text-slate-900">Install Companion on your phone</p>
               <p className="text-xs font-bold text-slate-600 leading-relaxed">
-                In Chrome on Android, tap <strong className="text-slate-900">Install</strong> below (or{' '}
-                <strong className="text-slate-900">⋮ → Add to Home screen</strong>) so Companion works offline like an app.
+                Add Companion to your Home Screen on Android or iPhone so it launches fullscreen with instant reminders.
               </p>
             </div>
           </div>

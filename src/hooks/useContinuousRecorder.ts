@@ -198,11 +198,15 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
         }
         mediaStreamRef.current = stream;
 
+        const mimeCandidates = [
+          'audio/webm;codecs=opus',
+          'audio/webm',
+          'audio/mp4',
+          'audio/ogg;codecs=opus',
+        ];
         const preferredMime =
-          typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-            ? 'audio/webm;codecs=opus'
-            : typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('audio/webm')
-            ? 'audio/webm'
+          typeof MediaRecorder.isTypeSupported === 'function'
+            ? mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? ''
             : '';
 
         const recorder = preferredMime ? new MediaRecorder(stream, { mimeType: preferredMime }) : new MediaRecorder(stream);
@@ -219,8 +223,11 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
 
         recorder.start(1000);
         hasMediaRecorder = true;
-      } catch {
-        // Microphone unavailable or denied — continue with SpeechRecognition or let user know if both unavailable
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '';
+        if (/notallowed|permission|denied/i.test(msg)) {
+          setRecorderError('Microphone permission was blocked — allow mic access or type below.');
+        }
       }
     }
 
@@ -267,7 +274,11 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
         };
 
         recognition.onend = () => {
-          // Never auto-stop on silence: restart SpeechRecognition while recording stays active
+          // Never auto-stop on silence: preserve any trailing interim words and restart while active
+          if (interimSpeechRef.current) {
+            finalSpeechRef.current = `${finalSpeechRef.current} ${interimSpeechRef.current}`.trim();
+            interimSpeechRef.current = '';
+          }
           if (isRecordingRef.current) {
             try {
               recognition.start();
@@ -289,7 +300,7 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
       isRecordingRef.current = false;
       stopTracksAndTimer();
       setStatus('idle');
-      setRecorderError('Microphone access is unavailable in this browser. Type your note below instead.');
+      setRecorderError((prev) => prev || 'Microphone access is unavailable in this browser. Type your note below instead.');
     }
   }, [requestWakeLock, status, stopTracksAndTimer]);
 
@@ -304,12 +315,15 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
 
     if (mr && mr.state !== 'inactive') {
       await new Promise<void>((resolve) => {
-        const timeout = window.setTimeout(resolve, 1200);
+        const timeout = window.setTimeout(resolve, 1500);
         mr.onstop = () => {
           window.clearTimeout(timeout);
           resolve();
         };
         try {
+          if (typeof mr.requestData === 'function' && mr.state === 'recording') {
+            mr.requestData();
+          }
           mr.stop();
         } catch {
           window.clearTimeout(timeout);
@@ -327,6 +341,8 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
     }
 
     let finalTranscript = fallbackTranscript;
+    let transcribeFailureNote = '';
+
     if (audioChunks.length > 0 && typeof navigator !== 'undefined' && navigator.onLine) {
       try {
         const mimeType = audioChunks[0]?.type || 'audio/webm';
@@ -339,14 +355,21 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
             body: JSON.stringify({ audioBase64, mimeType }),
           });
           if (resp.ok) {
-            const data = (await resp.json()) as { transcript?: string };
+            const data = (await resp.json()) as { transcript?: string; empty?: boolean };
             if (typeof data.transcript === 'string' && data.transcript.trim()) {
               finalTranscript = data.transcript.trim();
+            }
+          } else {
+            const errData = (await resp.json().catch(() => ({}))) as { error?: string; quotaExceeded?: boolean };
+            if (errData.quotaExceeded) {
+              transcribeFailureNote = 'Daily voice limit reached — type your note below instead.';
+            } else if (typeof errData.error === 'string' && errData.error.trim()) {
+              transcribeFailureNote = 'Voice transcription had a connection hiccup — tap mic again or type below.';
             }
           }
         }
       } catch {
-        // Offline or API error — fall back cleanly to live speech transcript
+        transcribeFailureNote = 'Voice transcription could not reach the server — type your note below or try again.';
       }
     }
 
@@ -366,7 +389,9 @@ export function useContinuousRecorder(options: UseContinuousRecorderOptions = {}
       }
     } else {
       setReviewTranscript(null);
-      setRecorderError('No speech detected — tap the mic again or type what you meant below.');
+      setRecorderError(
+        transcribeFailureNote || 'No speech detected — speak clearly for a moment, then tap Done (or type below).'
+      );
       onEmptyTranscriptRef.current?.();
     }
   }, [stopTracksAndTimer]);

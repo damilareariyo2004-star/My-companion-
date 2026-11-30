@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
@@ -8,14 +15,17 @@ import {
   Check,
   Home,
   Layers,
+  MessageSquare,
   Mic,
   Repeat,
   Settings,
-  WifiOff,
+  X,
 } from 'lucide-react';
-import { auth, googleProvider } from './firebase';
+import { auth, firebaseConfig, googleProvider } from './firebase';
+import { classifyGoogleSignInError, type AuthErrorInfo } from './utils/authErrors';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
+  deleteChatMessageInCloud,
   deletePlannerEntryInCloud,
   deletePlannerItemInCloud,
   deleteReminderInCloud,
@@ -23,6 +33,7 @@ import {
   flushOfflineQueue,
   savePushSubscriptionInCloud,
   subscribeToUserVault,
+  upsertChatMessageInCloud,
   upsertPlannerEntryInCloud,
   upsertPlannerItemInCloud,
   upsertReminderInCloud,
@@ -38,13 +49,16 @@ import {
   syncScheduleToServer,
 } from './services/notifications';
 import {
+  ensureAudioAutoUnlock,
   playSound,
+  playUiSound,
   setSoundPreferences,
   startAlarmLoop,
   stopAlarmLoop,
-  unlockAudioEngine,
 } from './services/soundEngine';
+import { primeDotAudioPlayer, speakAsDot, stopDotSpeaking } from './services/dotVoice';
 import {
+  buildEmptyState,
   createSafeId,
   getOrCreateDeviceId,
   hasSeenWelcomeTour,
@@ -60,7 +74,10 @@ import type {
   BrainDumpItem,
   Challenge30State,
   DotCandidateItem,
+  DotChatMessage,
   DotDraftState,
+  DotTone,
+  DotVoiceGender,
   ItemScope,
   ItemType,
   MoodLevel,
@@ -75,10 +92,14 @@ import type {
   WeekGoalItem,
 } from './types/companion';
 import {
+  classifyCaptureIntentOffline,
+  classifyDotChatFailure,
   formatExactTime,
+  formatPersonalizedConfirmation,
   interpretCaptureOffline,
   parseCaptureOffline,
 } from './utils/captureParser';
+import { compressImageFile, type CompressedImageResult } from './utils/imageCompress';
 import {
   ROUTINE_COLORS,
   buildMorningBriefingSummary,
@@ -108,15 +129,20 @@ import {
   rolloverEndOfDayMissedItems,
   shouldAllowAiForContent,
 } from './utils/routineEngine';
+import { AuthWelcomeScreen } from './components/AuthWelcomeScreen';
 import { BrainDumpView } from './components/BrainDumpView';
 import { CaptureView } from './components/CaptureView';
+import { InstallCompanionBanner } from './components/PWAInstallButton';
 import {
   CelebrationOverlay,
   triggerHaptic,
   type CelebrationState,
 } from './components/CelebrationOverlay';
 import { CompanionLogo } from './components/CompanionLogo';
-import type { MascotMood } from './components/CompanionMascot';
+import { MascotAvatar, type MascotMood } from './components/CompanionMascot';
+import { DotChatDrawer } from './components/DotChatDrawer';
+import { ImageActionCard } from './components/ImageActionCard';
+import { OnboardingFlow } from './components/OnboardingFlow';
 import { ProgressRing } from './components/ProgressRing';
 import { ProgressView } from './components/ProgressView';
 import { RoutinesView } from './components/RoutinesView';
@@ -144,6 +170,7 @@ export default function App() {
   const [snoozeTarget, setSnoozeTarget] = useState<SnoozeTarget | null>(null);
   const [mascotBouncing, setMascotBouncing] = useState(false);
   const [micTriggerToken, setMicTriggerToken] = useState(0);
+  const [pendingMicStart, setPendingMicStart] = useState(false);
   const [streakPulseToken, setStreakPulseToken] = useState(0);
 
   const [activeTab, setActiveTab] = useState<AppTab>('capture');
@@ -153,11 +180,18 @@ export default function App() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [cloudProfileChecked, setCloudProfileChecked] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authErrorInfo, setAuthErrorInfo] = useState<AuthErrorInfo | null>(null);
 
   const [isParsingOnline, setIsParsingOnline] = useState(false);
   const [dotDraftState, setDotDraftState] = useState<DotDraftState | null>(null);
   const [lastCaptured, setLastCaptured] = useState<ReminderItem | null>(null);
+  const [askDotOpen, setAskDotOpen] = useState(false);
+  const [isDotChatThinking, setIsDotChatThinking] = useState(false);
+  const [pendingUploadedImage, setPendingUploadedImage] = useState<CompressedImageResult | null>(null);
+  const [pendingImageDefaultDest, setPendingImageDefaultDest] = useState<'today' | 'brain_dump'>('today');
+  const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
   const [activeTestPromptId, setActiveTestPromptId] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -190,15 +224,7 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    const unlockOnce = () => {
-      unlockAudioEngine();
-    };
-    window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
-    window.addEventListener('keydown', unlockOnce, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('keydown', unlockOnce);
-    };
+    ensureAudioAutoUnlock();
   }, []);
 
   const handleSplashDone = useCallback(() => {
@@ -279,7 +305,7 @@ export default function App() {
   );
 
   const handleSelectTab = useCallback((tab: AppTab) => {
-    playSound('pop');
+    playUiSound('tab');
     if (tab !== 'settings') {
       lastMainTabRef.current = tab;
     }
@@ -313,11 +339,33 @@ export default function App() {
     void saveLocalState(state);
   }, [state, hydrated]);
 
-  // 2. Firebase Auth listener
+  // 2. Firebase Auth listener + redirect completion
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
+      if (u) {
+        setAuthErrorInfo(null);
+      } else {
+        setCloudProfileChecked(false);
+      }
+    });
+    void getRedirectResult(auth).catch((err: unknown) => {
+      const inIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch {
+          return true;
+        }
+      })();
+      const classified = classifyGoogleSignInError(err, {
+        hostname: window.location.hostname,
+        inIframe,
+        projectId: firebaseConfig.projectId,
+      });
+      if (classified.actionType !== 'cancelled') {
+        setAuthErrorInfo(classified);
+      }
     });
     return () => unsub();
   }, []);
@@ -325,13 +373,7 @@ export default function App() {
   // 3. Real-time Firestore sync when signed in & online
   useEffect(() => {
     if (!authReady || !user) return;
-
-    void upsertUserProfileInCloud(
-      user.uid,
-      user.email || '',
-      user.displayName || '',
-      stateRef.current.preferences
-    ).catch(() => {});
+    let initialProfileCreated = false;
 
     const unsub = subscribeToUserVault(user.uid, {
       onReminders: (cloudReminders) => {
@@ -438,11 +480,43 @@ export default function App() {
           };
         });
       },
-      onPreferences: (prefs) => {
-        setState((prev) => ({
-          ...prev,
-          preferences: { ...prev.preferences, ...prefs },
-        }));
+      onPreferences: (prefs, meta) => {
+        if (meta?.exists) {
+          setState((prev) => ({
+            ...prev,
+            preferences: { ...prev.preferences, ...prefs },
+          }));
+        } else if (!initialProfileCreated) {
+          initialProfileCreated = true;
+          void upsertUserProfileInCloud(
+            user.uid,
+            user.email || '',
+            user.displayName || '',
+            stateRef.current.preferences
+          ).catch(() => {});
+        }
+        setCloudProfileChecked(true);
+      },
+      onChatMessages: (cloudMessages) => {
+        setState((prev) => {
+          const pendingIds = new Set(
+            prev.syncQueue.filter((q) => q.collection === 'chatMessages').map((q) => q.docId)
+          );
+          const localThumbs = new Map(
+            prev.chatMessages
+              .filter((m) => Boolean(m.localImageDataUrl))
+              .map((m) => [m.id, m.localImageDataUrl!])
+          );
+          const mergedCloud = cloudMessages.map((c) => ({
+            ...c,
+            localImageDataUrl: localThumbs.get(c.id),
+          }));
+          const merged = [
+            ...prev.chatMessages.filter((m) => pendingIds.has(m.id)),
+            ...mergedCloud.filter((c) => !pendingIds.has(c.id)),
+          ].sort((a, b) => a.clientCreatedAtMs - b.clientCreatedAtMs);
+          return { ...prev, chatMessages: merged };
+        });
       },
     });
 
@@ -1257,12 +1331,465 @@ export default function App() {
     return () => stopAlarmLoop();
   }, [activeVitalAlarm, state.preferences.soundEnabled]);
 
+  // --- Ask Dot Conversational Assistant & Multimodal Image Upload ---
+  const fetchDotChatReply = useCallback(
+    async (
+      messageContent: string,
+      priorHistory: Array<{ role: string; content: string }>,
+      image?: CompressedImageResult
+    ): Promise<{
+      replyText: string;
+      spokenText: string;
+      isError: boolean;
+      isOfflineFailure: boolean;
+    }> => {
+      const now = Date.now();
+      const prefs = stateRef.current.preferences;
+      const firstName =
+        prefs.preferredName?.trim().split(/\s+/)[0] ||
+        user?.displayName?.trim().split(/\s+/)[0] ||
+        '';
+      const navOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : isOnline;
+
+      if (!navOnline) {
+        const offlineFail = classifyDotChatFailure(false, firstName);
+        return {
+          replyText: offlineFail.content,
+          spokenText: offlineFail.spokenReply,
+          isError: true,
+          isOfflineFailure: true,
+        };
+      }
+
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 28000);
+      try {
+        const todayKey = getLocalDateKey(now);
+        const weekKey = getWeekKeyMonday(now);
+        const todayTasks = stateRef.current.reminders
+          .filter((r) => isTodayTimelineReminder(r))
+          .slice(0, 12)
+          .map((r) => ({
+            title: r.title,
+            status: r.status,
+            timeLabel: r.todayMode === 'anytime' ? 'Anytime today' : formatExactTime(r.dueAtMs, now),
+          }));
+        const openDump = stateRef.current.brainDumpItems
+          .filter((b) => b.weekKey === weekKey && !b.done)
+          .slice(0, 10)
+          .map((b) => ({ title: b.title, category: b.category }));
+
+        const resp = await fetch('/api/dot-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            message: messageContent,
+            imageBase64: image?.base64,
+            imageMimeType: image?.mimeType,
+            history: priorHistory,
+            context: {
+              preferredName: prefs.preferredName || user?.displayName || '',
+              pronouns: prefs.pronouns || '',
+              dailyFocus: prefs.dailyFocus || '',
+              dotTone: prefs.dotTone ?? 'gentle',
+              moodToday: stateRef.current.dailyMoods[todayKey] || '',
+              todayTasks,
+              brainDumpItems: openDump,
+            },
+          }),
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as {
+            reply?: string;
+            spokenReply?: string;
+          };
+          if (typeof data.reply === 'string' && data.reply.trim()) {
+            const replyText = data.reply.trim();
+            const spokenText =
+              typeof data.spokenReply === 'string' && data.spokenReply.trim()
+                ? data.spokenReply.trim()
+                : replyText.slice(0, 220);
+            return { replyText, spokenText, isError: false, isOfflineFailure: false };
+          }
+        }
+      } catch {
+        // Handled cleanly as retryable below
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+
+      const currentNavOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : isOnline;
+      const fail = classifyDotChatFailure(currentNavOnline, firstName);
+      return {
+        replyText: fail.content,
+        spokenText: fail.spokenReply,
+        isError: true,
+        isOfflineFailure: fail.isOffline,
+      };
+    },
+    [isOnline, user]
+  );
+
+  const handleSendDotChatMessage = useCallback(
+    async (text: string, image?: CompressedImageResult) => {
+      const cleanText = text.trim();
+      if (!cleanText && !image) return;
+      const now = Date.now();
+      const ownerId = user?.uid ?? 'local';
+      const prefs = stateRef.current.preferences;
+      const navOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : isOnline;
+
+      const userMsg: DotChatMessage = {
+        id: createSafeId('msg'),
+        ownerId,
+        role: 'user',
+        content: cleanText || 'Please read this photo and help me with it.',
+        imageSummary: image ? `Photo (${image.fileName})` : undefined,
+        localImageDataUrl: image?.dataUrl,
+        pendingSync: !navOnline || !user,
+        clientCreatedAtMs: now,
+      };
+
+      const priorHistory = stateRef.current.chatMessages
+        .filter((m) => !m.isError)
+        .slice(-10)
+        .map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
+
+      setState((prev) => ({
+        ...prev,
+        chatMessages: [...prev.chatMessages, userMsg],
+        syncQueue:
+          navOnline && user
+            ? prev.syncQueue
+            : [
+                ...prev.syncQueue,
+                {
+                  id: createSafeId('op'),
+                  collection: 'chatMessages' as const,
+                  action: 'upsert' as const,
+                  docId: userMsg.id,
+                  createdAtMs: now,
+                },
+              ],
+      }));
+
+      if (navOnline && user) {
+        void upsertChatMessageInCloud(user.uid, userMsg).catch(() => {});
+      }
+
+      setIsDotChatThinking(true);
+      const result = await fetchDotChatReply(userMsg.content, priorHistory, image);
+
+      const replyNow = Date.now();
+      const assistantMsg: DotChatMessage = {
+        id: createSafeId('msg'),
+        ownerId,
+        role: 'assistant',
+        content: result.replyText,
+        isError: result.isError || undefined,
+        retryText: result.isError ? userMsg.content : undefined,
+        pendingSync: !result.isError && (!navOnline || !user),
+        clientCreatedAtMs: replyNow,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        chatMessages: [...prev.chatMessages, assistantMsg],
+        syncQueue:
+          result.isError || (navOnline && user)
+            ? prev.syncQueue
+            : [
+                ...prev.syncQueue,
+                {
+                  id: createSafeId('op'),
+                  collection: 'chatMessages' as const,
+                  action: 'upsert' as const,
+                  docId: assistantMsg.id,
+                  createdAtMs: replyNow,
+                },
+              ],
+      }));
+
+      setIsDotChatThinking(false);
+      playUiSound(result.isError ? 'error' : 'saved');
+
+      if (!result.isError && navOnline && user) {
+        void upsertChatMessageInCloud(user.uid, assistantMsg).catch(() => {});
+      }
+
+      if (!result.isError) {
+        void speakAsDot(result.spokenText, {
+          gender: prefs.dotVoiceGender ?? 'female',
+          tone: prefs.dotTone ?? 'gentle',
+          muted: Boolean(prefs.dotVoiceMuted),
+          volume: typeof prefs.soundVolume === 'number' ? prefs.soundVolume : 0.85,
+          isOnline: navOnline,
+          messageId: assistantMsg.id,
+        });
+      }
+    },
+    [fetchDotChatReply, isOnline, user]
+  );
+
+  const handleRetryDotChatMessage = useCallback(
+    async (failedMsg: DotChatMessage) => {
+      const prompt = failedMsg.retryText?.trim();
+      if (!prompt) return;
+      const ownerId = user?.uid ?? 'local';
+      const prefs = stateRef.current.preferences;
+      const navOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : isOnline;
+
+      const priorHistory = stateRef.current.chatMessages
+        .filter((m) => m.id !== failedMsg.id && !m.isError)
+        .slice(-10)
+        .map((m) => ({
+          role: m.role,
+          content: m.content,
+        }));
+
+      setState((prev) => ({
+        ...prev,
+        chatMessages: prev.chatMessages.filter((m) => m.id !== failedMsg.id),
+      }));
+
+      setIsDotChatThinking(true);
+      const result = await fetchDotChatReply(prompt, priorHistory);
+      const replyNow = Date.now();
+      const assistantMsg: DotChatMessage = {
+        id: createSafeId('msg'),
+        ownerId,
+        role: 'assistant',
+        content: result.replyText,
+        isError: result.isError || undefined,
+        retryText: result.isError ? prompt : undefined,
+        pendingSync: !result.isError && (!navOnline || !user),
+        clientCreatedAtMs: replyNow,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        chatMessages: [...prev.chatMessages, assistantMsg],
+        syncQueue:
+          result.isError || (navOnline && user)
+            ? prev.syncQueue
+            : [
+                ...prev.syncQueue,
+                {
+                  id: createSafeId('op'),
+                  collection: 'chatMessages' as const,
+                  action: 'upsert' as const,
+                  docId: assistantMsg.id,
+                  createdAtMs: replyNow,
+                },
+              ],
+      }));
+
+      setIsDotChatThinking(false);
+      playUiSound(result.isError ? 'error' : 'saved');
+
+      if (!result.isError && navOnline && user) {
+        void upsertChatMessageInCloud(user.uid, assistantMsg).catch(() => {});
+      }
+
+      if (!result.isError) {
+        void speakAsDot(result.spokenText, {
+          gender: prefs.dotVoiceGender ?? 'female',
+          tone: prefs.dotTone ?? 'gentle',
+          muted: Boolean(prefs.dotVoiceMuted),
+          volume: typeof prefs.soundVolume === 'number' ? prefs.soundVolume : 0.85,
+          isOnline: navOnline,
+          messageId: assistantMsg.id,
+        });
+      }
+    },
+    [fetchDotChatReply, isOnline, user]
+  );
+
+  const handleClearChatHistory = useCallback(() => {
+    const existingIds = stateRef.current.chatMessages.map((m) => m.id);
+    setState((prev) => ({
+      ...prev,
+      chatMessages: [],
+      syncQueue: prev.syncQueue.filter((q) => q.collection !== 'chatMessages'),
+    }));
+    if (isOnline && user) {
+      for (const msgId of existingIds) {
+        void deleteChatMessageInCloud(user.uid, msgId).catch(() => {});
+      }
+    }
+    showToast('Ask Dot chat cleared.');
+  }, [isOnline, user, showToast]);
+
+  const handlePickImageFile = useCallback(
+    async (file: File, defaultDest: 'today' | 'brain_dump') => {
+      const compressed = await compressImageFile(file);
+      setPendingImageDefaultDest(defaultDest);
+      setPendingUploadedImage(compressed);
+      playSound('pop');
+    },
+    []
+  );
+
+  const handleSaveTasksFromImage = useCallback(
+    async (image: CompressedImageResult) => {
+      setIsAnalyzingImage(true);
+      const now = Date.now();
+      let nextDraft: DotDraftState | null = null;
+
+      if (isOnline) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+        try {
+          const resp = await fetch('/api/analyze-image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              imageBase64: image.base64,
+              imageMimeType: image.mimeType,
+              defaultDestination: pendingImageDefaultDest,
+              userName: stateRef.current.preferences.preferredName || user?.displayName || '',
+              nowIso: new Date(now).toISOString(),
+              localTimeString: new Date(now).toString(),
+            }),
+          });
+          if (resp.ok) {
+            const data = (await resp.json()) as {
+              rawTranscript?: string;
+              cleanedTranscript?: string;
+              dotNote?: string;
+              items?: DotCandidateItem[];
+              fallback?: boolean;
+            };
+            if (!data.fallback && Array.isArray(data.items) && data.items.length > 0) {
+              nextDraft = {
+                rawTranscript: data.rawTranscript || `Photo: ${image.fileName}`,
+                cleanedTranscript: data.cleanedTranscript || `Notes from ${image.fileName}`,
+                dotNote: data.dotNote || 'I read this from your photo',
+                items: data.items,
+                source: 'gemini',
+              };
+            }
+          }
+        } catch {
+          // Graceful fallback below
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+      }
+
+      if (!nextDraft) {
+        nextDraft = {
+          rawTranscript: `Photo: ${image.fileName}`,
+          cleanedTranscript: `Review notes from ${image.fileName}`,
+          dotNote: isOnline
+            ? 'Could not read handwriting clearly — edit or type the items below'
+            : 'Offline right now — type the notes you want to save from this photo',
+          items: [
+            {
+              tempId: createSafeId('dot_img'),
+              destination: pendingImageDefaultDest,
+              brainDumpCategory: pendingImageDefaultDest === 'brain_dump' ? 'unsorted' : undefined,
+              title: `Notes from ${image.fileName.replace(/\.[^.]+$/, '')}`.slice(0, 120),
+              todayMode: pendingImageDefaultDest === 'today' ? 'anytime' : undefined,
+              itemType: 'one_off',
+              recurrence: 'none',
+              reminderMode: 'daily_until_done',
+              dueAtMs: now + 3_600_000,
+              dueAtIso: new Date(now + 3_600_000).toISOString(),
+              isVital: false,
+              explanation: 'Ready to edit and save',
+              selected: true,
+            },
+          ],
+          source: 'rule',
+        };
+      }
+
+      setIsAnalyzingImage(false);
+      setPendingUploadedImage(null);
+      setDotDraftState(nextDraft);
+      setActiveTab('capture');
+      playSound('saved');
+    },
+    [isOnline, pendingImageDefaultDest, user]
+  );
+
+  const handleHelpWithImage = useCallback(
+    async (image: CompressedImageResult, note: string) => {
+      setPendingUploadedImage(null);
+      setAskDotOpen(true);
+      await handleSendDotChatMessage(
+        note || 'Please read this photo and help me work through it step-by-step.',
+        image
+      );
+    },
+    [handleSendDotChatMessage]
+  );
+
+  const handleCompleteOnboarding = useCallback(
+    (data: {
+      preferredName: string;
+      pronouns: string;
+      dailyFocus: string;
+      dotVoiceGender: DotVoiceGender;
+      dotTone: DotTone;
+    }) => {
+      setState((prev) => {
+        const nextPrefs: UserPreferences = {
+          ...prev.preferences,
+          preferredName: data.preferredName,
+          pronouns: data.pronouns,
+          dailyFocus: data.dailyFocus,
+          dotVoiceGender: data.dotVoiceGender,
+          dotTone: data.dotTone,
+          onboardingCompleted: true,
+          pendingSync: !isOnline || !user,
+        };
+        if (isOnline && user) {
+          void upsertUserProfileInCloud(
+            user.uid,
+            user.email || '',
+            user.displayName || '',
+            nextPrefs
+          ).catch(() => {});
+        }
+        return {
+          ...prev,
+          preferences: nextPrefs,
+        };
+      });
+      const firstName = data.preferredName.trim().split(/\s+/)[0];
+      void speakAsDot(
+        `Welcome ${firstName}! Let's make today feel calm and clear.`,
+        {
+          gender: data.dotVoiceGender,
+          tone: data.dotTone,
+          muted: Boolean(stateRef.current.preferences.dotVoiceMuted),
+          volume: typeof stateRef.current.preferences.soundVolume === 'number' ? stateRef.current.preferences.soundVolume : 0.85,
+          isOnline,
+        }
+      );
+    },
+    [isOnline, user]
+  );
+
   // --- Capture & Dot Confirm Card Actions ---
   const handleCaptureSubmit = async (rawText: string) => {
     const cleanText = rawText.trim();
     if (!cleanText) return;
-    const now = Date.now();
 
+    if (classifyCaptureIntentOffline(cleanText) === 'chat') {
+      setAskDotOpen(true);
+      await handleSendDotChatMessage(cleanText);
+      return;
+    }
+
+    const now = Date.now();
     let draftState = interpretCaptureOffline(cleanText, now);
 
     if (isOnline && shouldAllowAiForContent('capture', stateRef.current.preferences.aiAllowGratitude)) {
@@ -1276,7 +1803,7 @@ export default function App() {
           signal: controller.signal,
           body: JSON.stringify({
             text: cleanText,
-            userName: user?.displayName ?? '',
+            userName: stateRef.current.preferences.preferredName || user?.displayName || '',
             nowIso: new Date(now).toISOString(),
             localTimeString: new Date(now).toString(),
             timezoneOffsetMinutes: new Date().getTimezoneOffset(),
@@ -1566,6 +2093,25 @@ export default function App() {
         ? `Saved "${selected[0].title}"`
         : `Saved ${selected.length} items across your planner`
     );
+
+    const prefs = stateRef.current.preferences;
+    const spokenConfirmation = formatPersonalizedConfirmation(
+      prefs.preferredName || user?.displayName,
+      selected.map((s) => ({
+        title: s.title,
+        destination: s.destination,
+        todayMode: s.todayMode,
+        dueAtMs: s.dueAtMs,
+      })),
+      prefs.dotTone ?? 'gentle'
+    );
+    void speakAsDot(spokenConfirmation, {
+      gender: prefs.dotVoiceGender ?? 'female',
+      tone: prefs.dotTone ?? 'gentle',
+      muted: Boolean(prefs.dotVoiceMuted),
+      volume: typeof prefs.soundVolume === 'number' ? prefs.soundVolume : 0.85,
+      isOnline,
+    });
 
     if (isOnline && user) {
       for (const rem of newReminders) {
@@ -2759,19 +3305,61 @@ export default function App() {
 
   // --- Auth Actions ---
   const handleSignIn = async () => {
-    setAuthError(null);
+    setAuthErrorInfo(null);
+    setIsSigningIn(true);
     try {
       await signInWithPopup(auth, googleProvider);
+      showToast('Signed in with Google.');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In could not complete.';
-      setAuthError(msg);
-      showToast('Sign-in was cancelled or blocked by popup settings.');
+      const inIframe = (() => {
+        try {
+          return window.self !== window.top;
+        } catch {
+          return true;
+        }
+      })();
+      const info = classifyGoogleSignInError(err, {
+        hostname: window.location.hostname,
+        inIframe,
+        projectId: firebaseConfig.projectId,
+      });
+      if (info.actionType === 'retry_redirect') {
+        showToast(info.title);
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr: unknown) {
+          const fallbackInfo = classifyGoogleSignInError(redirectErr, {
+            hostname: window.location.hostname,
+            inIframe,
+            projectId: firebaseConfig.projectId,
+          });
+          setAuthErrorInfo(fallbackInfo);
+          showToast(fallbackInfo.title);
+          return;
+        }
+      }
+      setAuthErrorInfo(info);
+      showToast(info.title);
+    } finally {
+      setIsSigningIn(false);
     }
   };
 
   const handleSignOut = async () => {
+    stopDotSpeaking();
+    stopAlarmLoop();
+    setAskDotOpen(false);
+    setDotDraftState(null);
+    setLastCaptured(null);
+    setPendingUploadedImage(null);
+    setSnoozeTarget(null);
+    setCelebration(null);
+    setCloudProfileChecked(false);
+    setActiveTab('capture');
+    setState(buildEmptyState());
     await signOut(auth);
-    showToast('Signed out. Everything remains saved on this phone.');
+    showToast('Signed out cleanly.');
   };
 
   // --- Summary stats & Overdue count badge ---
@@ -2915,7 +3503,6 @@ export default function App() {
     { id: 'progress', label: 'Progress', icon: <BarChart3 className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" /> },
   ];
 
-  const pendingSyncCount = state.syncQueue.length;
   const activeSidebarRoutines = duePrompts.filter((p) => p.isDueNow);
   const briefingSummary = buildMorningBriefingSummary(
     state.reminders,
@@ -2925,19 +3512,66 @@ export default function App() {
   );
 
   const handleCenterMicTap = () => {
-    playSound('pop');
+    primeDotAudioPlayer();
+    playUiSound('micStart');
     lastMainTabRef.current = 'capture';
-    setActiveTab('capture');
     setCelebration(null);
-    setMicTriggerToken((t) => t + 1);
+    if (activeTab === 'capture') {
+      setMicTriggerToken((t) => t + 1);
+    } else {
+      setActiveTab('capture');
+      setPendingMicStart(true);
+    }
   };
 
   const remainingTodayCount = Math.max(0, todayStats.total - todayStats.completed);
 
+  if (showSplash) {
+    return (
+      <div className="min-h-screen bg-[#F0F6FF] text-slate-900">
+        <SplashScreen onComplete={handleSplashDone} />
+      </div>
+    );
+  }
+
+  if (!authReady || !hydrated || (user && isOnline && !cloudProfileChecked)) {
+    return (
+      <div
+        data-testid="companion-loading-screen"
+        className="min-h-screen bg-[#F0F6FF] text-slate-900 flex flex-col items-center justify-center gap-4 px-4"
+      >
+        <MascotAvatar mood="bouncing" tone="blue-on-white" className="w-16 h-16" />
+        <p className="text-sm font-black text-[#1D4ED8]">Opening your Companion space...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthWelcomeScreen
+        isSigningIn={isSigningIn}
+        isOnline={isOnline}
+        authErrorInfo={authErrorInfo}
+        onSignIn={handleSignIn}
+      />
+    );
+  }
+
+  if (!state.preferences.onboardingCompleted) {
+    return (
+      <OnboardingFlow
+        defaultName={user.displayName || ''}
+        initialGender={state.preferences.dotVoiceGender ?? 'female'}
+        initialTone={state.preferences.dotTone ?? 'gentle'}
+        soundVolume={state.preferences.soundVolume ?? 0.85}
+        isOnline={isOnline}
+        onComplete={handleCompleteOnboarding}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F0F6FF] text-slate-900 flex flex-col relative">
-      {showSplash && <SplashScreen onComplete={handleSplashDone} />}
-
       <WelcomeTourModal open={showTour && !showSplash} onFinish={handleFinishTour} />
 
       <ScreenHelpModal
@@ -3047,20 +3681,12 @@ export default function App() {
         </div>
       </header>
 
-      {/* Non-intrusive Offline / Status Banner */}
-      {(!isOnline || bannerMessage || authError) && (
+      {/* Cross-platform dismissible PWA Install Banner (auto-hides in standalone mode) */}
+      <InstallCompanionBanner />
+
+      {/* Non-intrusive Status / Auth Notice Banner */}
+      {(bannerMessage || authErrorInfo) && (
         <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-3 space-y-2">
-          {!isOnline && (
-            <div
-              role="status"
-              className="rounded-[14px] bg-[#E3EDFF] border-2 border-[#DCE6F8] px-4 py-2.5 text-xs font-extrabold text-[#1D4ED8] flex items-center gap-2"
-            >
-              <WifiOff className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-              <span>
-                You are offline · Notes save straight to your phone and sync when internet returns.
-              </span>
-            </div>
-          )}
           {bannerMessage && (
             <div
               role="status"
@@ -3069,12 +3695,23 @@ export default function App() {
               {bannerMessage}
             </div>
           )}
-          {authError && (
+          {authErrorInfo && (
             <div
               role="alert"
-              className="chunky-card-orange px-4 py-2.5 text-xs font-extrabold text-[#C2410C]"
+              className="chunky-card-orange px-4 py-3 text-xs font-extrabold text-[#C2410C] flex items-start justify-between gap-3"
             >
-              {authError}
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-black">{authErrorInfo.title}</p>
+                <p className="font-bold text-slate-700">{authErrorInfo.message}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthErrorInfo(null)}
+                aria-label="Dismiss sign-in notice"
+                className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-[#C2410C] hover:bg-white/60 shrink-0"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
           )}
         </div>
@@ -3097,7 +3734,7 @@ export default function App() {
                   <CaptureView
                     isOnline={isOnline}
                     isParsingOnline={isParsingOnline}
-                    displayName={user?.displayName}
+                    displayName={state.preferences.preferredName || user?.displayName}
                     completedTodayCount={todayStats.completed}
                     totalTodayCount={todayStats.total}
                     remainingTodayCount={remainingTodayCount}
@@ -3112,6 +3749,8 @@ export default function App() {
                     mascotMood={mascotState.mood}
                     streakPulseToken={streakPulseToken}
                     micTriggerToken={micTriggerToken}
+                    pendingMicStart={pendingMicStart}
+                    onConsumeMicStart={() => setPendingMicStart(false)}
                     sundayRestEnabled={state.preferences.sundayRestEnabled !== false}
                     onCaptureSubmit={handleCaptureSubmit}
                     onUpdateDotCleanedTranscript={handleUpdateDotCleanedTranscript}
@@ -3153,6 +3792,14 @@ export default function App() {
                     onOpenProgress={() => handleSelectTab('progress')}
                     onSaveReminderToBrainDump={handleAddBrainDumpItem}
                     onOpenHelp={() => setHelpOpen(true)}
+                    dotVoiceMuted={Boolean(state.preferences.dotVoiceMuted)}
+                    onToggleDotVoiceMute={() => {
+                      const nextMuted = !state.preferences.dotVoiceMuted;
+                      if (nextMuted) stopDotSpeaking();
+                      handleUpdatePlannerSettings({ dotVoiceMuted: nextMuted });
+                    }}
+                    onOpenAskDot={() => setAskDotOpen(true)}
+                    onUploadImage={handlePickImageFile}
                   />
                 )}
 
@@ -3235,6 +3882,7 @@ export default function App() {
                     onDeleteItem={handleDeleteBrainDumpItem}
                     onScheduleItem={handleScheduleBrainDumpItem}
                     onCopyToToday={(title) => handleCopyToToday(title)}
+                    onUploadImage={handlePickImageFile}
                     onOpenHelp={() => setHelpOpen(true)}
                   />
                 )}
@@ -3284,7 +3932,6 @@ export default function App() {
                     nextReminders={nextRemindersPreview}
                     user={user}
                     isOnline={isOnline}
-                    pendingSyncCount={pendingSyncCount}
                     notificationPermission={notificationPermission}
                     onBack={() =>
                       handleSelectTab(
@@ -3300,8 +3947,9 @@ export default function App() {
                     onSendTestPush={handleSendTestPush}
                     onSignIn={handleSignIn}
                     onSignOut={handleSignOut}
-                    onSyncNow={runSync}
                     onOpenHelp={() => setHelpOpen(true)}
+                    authErrorInfo={authErrorInfo}
+                    isSigningIn={isSigningIn}
                   />
                 )}
               </motion.div>
@@ -3310,6 +3958,31 @@ export default function App() {
 
           {/* Desktop Live Companion Glance Rail */}
           <aside aria-label="Daily overview" className="hidden lg:block space-y-5 sticky top-24">
+            <div className="chunky-card p-4 flex items-center justify-between gap-3 border-[#93C5FD]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <MascotAvatar mood="idle" tone="blue-on-white" className="w-10 h-10 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-black text-slate-900">Ask Dot</p>
+                  <p className="text-xs font-bold text-slate-600 truncate">
+                    Chat, draft, or solve a photo
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="rail-ask-dot-btn"
+                onClick={() => {
+                  primeDotAudioPlayer();
+                  playUiSound('drawerOpen');
+                  setAskDotOpen(true);
+                }}
+                className="chunky-btn chunky-btn-primary px-3.5 text-xs font-black inline-flex items-center gap-1.5 shrink-0"
+              >
+                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Open</span>
+              </button>
+            </div>
+
             {activeTab !== 'routines' && activeSidebarRoutines.length > 0 && (
               <div className="chunky-card p-5 space-y-3 border-[#1D4ED8]">
                 <p className="text-xs font-black text-[#1D4ED8] flex items-center gap-1.5">
@@ -3620,6 +4293,37 @@ export default function App() {
           </button>
         </div>
       </nav>
+
+      <ImageActionCard
+        image={pendingUploadedImage}
+        isBusy={isAnalyzingImage}
+        onSaveTasksAndNotes={handleSaveTasksFromImage}
+        onHelpWithThis={handleHelpWithImage}
+        onCancel={() => {
+          if (!isAnalyzingImage) setPendingUploadedImage(null);
+        }}
+      />
+
+      <DotChatDrawer
+        open={askDotOpen}
+        messages={state.chatMessages}
+        isThinking={isDotChatThinking}
+        preferredName={state.preferences.preferredName || user?.displayName || undefined}
+        dotTone={state.preferences.dotTone ?? 'gentle'}
+        dotVoiceGender={state.preferences.dotVoiceGender ?? 'female'}
+        dotVoiceMuted={Boolean(state.preferences.dotVoiceMuted)}
+        soundVolume={typeof state.preferences.soundVolume === 'number' ? state.preferences.soundVolume : 0.85}
+        isOnline={isOnline}
+        onToggleMute={() => {
+          const nextMuted = !state.preferences.dotVoiceMuted;
+          if (nextMuted) stopDotSpeaking();
+          handleUpdatePlannerSettings({ dotVoiceMuted: nextMuted });
+        }}
+        onSendMessage={handleSendDotChatMessage}
+        onRetryMessage={handleRetryDotChatMessage}
+        onClearHistory={handleClearChatHistory}
+        onClose={() => setAskDotOpen(false)}
+      />
     </div>
   );
 }

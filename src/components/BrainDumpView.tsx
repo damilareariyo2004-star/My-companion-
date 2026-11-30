@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarClock,
+  Camera,
   Check,
   Clock,
   Compass,
@@ -61,6 +62,7 @@ interface BrainDumpViewProps {
   onDeleteItem: (id: string) => void;
   onScheduleItem: (id: string, dueAtMs: number) => void;
   onCopyToToday?: (title: string) => void;
+  onUploadImage?: (file: File, defaultDest: 'today' | 'brain_dump') => Promise<void> | void;
   onOpenHelp: () => void;
 }
 
@@ -138,6 +140,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
   onDeleteItem,
   onScheduleItem,
   onCopyToToday,
+  onUploadImage,
   onOpenHelp,
 }) => {
   const [quickCaptureText, setQuickCaptureText] = useState('');
@@ -145,8 +148,10 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [schedulingItemId, setSchedulingItemId] = useState<string | null>(null);
   const [scheduleDatetime, setScheduleDatetime] = useState(defaultScheduleDatetimeLocal);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const captureInputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const weekItems = useMemo(() => items.filter((i) => i.weekKey === weekKey), [items, weekKey]);
   const unsortedItems = useMemo(
@@ -515,6 +520,44 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
               <Mic className="w-4 h-4" strokeWidth={2.2} />
             )}
           </button>
+          {onUploadImage && (
+            <>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  setUploadError(null);
+                  try {
+                    await onUploadImage(file, 'brain_dump');
+                  } catch (err: unknown) {
+                    playSound('error');
+                    setUploadError(
+                      err instanceof Error ? err.message : 'Could not read that photo.'
+                    );
+                  }
+                }}
+                className="hidden"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                data-testid="brain-dump-upload-photo-btn"
+                onClick={() => {
+                  playSound('pop');
+                  setUploadError(null);
+                  imageInputRef.current?.click();
+                }}
+                aria-label="Upload photo of handwritten notes"
+                className="chunky-btn chunky-btn-soft min-w-[44px] px-3 flex items-center justify-center shrink-0"
+              >
+                <Camera className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </>
+          )}
           <button
             type="submit"
             disabled={!quickCaptureText.trim()}
@@ -523,6 +566,12 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             Add
           </button>
         </div>
+
+        {uploadError && (
+          <p role="status" className="text-xs font-extrabold text-[#C2410C]">
+            {uploadError}
+          </p>
+        )}
 
         {/* Category Target Chips */}
         <div className="flex flex-wrap gap-1.5">

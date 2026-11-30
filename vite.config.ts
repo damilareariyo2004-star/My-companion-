@@ -14,8 +14,9 @@ export default defineConfig(() => {
         strategies: 'injectManifest',
         srcDir: 'src',
         filename: 'sw.ts',
+        manifestFilename: 'manifest.json',
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'badge-ring.svg', 'badge-ring.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['icon.svg', 'icon-192.png', 'badge-ring.svg', 'badge-ring.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
           name: 'Companion',

@@ -5,11 +5,13 @@ import {
   Bell,
   Calendar,
   CalendarDays,
+  Camera,
   Check,
   Clock,
   HelpCircle,
   Keyboard,
   Layers,
+  MessageSquare,
   Mic,
   Moon,
   Send,
@@ -18,6 +20,8 @@ import {
   Square,
   Star,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type {
@@ -44,7 +48,8 @@ import { CompanionMascot, MascotAvatar, type MascotMood } from './CompanionMasco
 import { DotConfirmCard } from './DotConfirmCard';
 import { ProgressRing } from './ProgressRing';
 import type { SnoozeTarget } from './SnoozeModal';
-import { playSound } from '../services/soundEngine';
+import { playSound, playUiSound } from '../services/soundEngine';
+import { primeDotAudioPlayer } from '../services/dotVoice';
 
 interface CaptureViewProps {
   isOnline: boolean;
@@ -64,6 +69,8 @@ interface CaptureViewProps {
   mascotMood: MascotMood;
   streakPulseToken: number;
   micTriggerToken: number;
+  pendingMicStart?: boolean;
+  onConsumeMicStart?: () => void;
   sundayRestEnabled?: boolean;
   onCaptureSubmit: (rawText: string) => Promise<void>;
   onUpdateDotCleanedTranscript: (nextText: string) => void;
@@ -86,6 +93,10 @@ interface CaptureViewProps {
   onOpenProgress: () => void;
   onSaveReminderToBrainDump: (title: string, category: BrainDumpCategory) => void;
   onOpenHelp: () => void;
+  dotVoiceMuted?: boolean;
+  onToggleDotVoiceMute?: () => void;
+  onOpenAskDot: () => void;
+  onUploadImage: (file: File, defaultDest: 'today' | 'brain_dump') => Promise<void> | void;
 }
 
 const EXAMPLE_PROMPTS = [
@@ -122,6 +133,8 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
   mascotMood,
   streakPulseToken,
   micTriggerToken,
+  pendingMicStart = false,
+  onConsumeMicStart,
   sundayRestEnabled = true,
   onCaptureSubmit,
   onUpdateDotCleanedTranscript,
@@ -144,12 +157,19 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
   onOpenProgress,
   onSaveReminderToBrainDump,
   onOpenHelp,
+  dotVoiceMuted = false,
+  onToggleDotVoiceMute,
+  onOpenAskDot,
+  onUploadImage,
 }) => {
   const [inputText, setInputText] = useState('');
   const [showTypeInput, setShowTypeInput] = useState(false);
   const [editingTime, setEditingTime] = useState(false);
   const [animateFlame, setAnimateFlame] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const dotCardAnchorRef = useRef<HTMLDivElement | null>(null);
   const lastMicTokenRef = useRef(micTriggerToken);
   const lastStreakTokenRef = useRef(streakPulseToken);
 
@@ -168,6 +188,15 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
   const isTranscribing = recorder.status === 'transcribing';
 
   useEffect(() => {
+    if (dotDraft && dotDraft.items.length > 0) {
+      const t = window.setTimeout(() => {
+        dotCardAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+      return () => window.clearTimeout(t);
+    }
+  }, [dotDraft]);
+
+  useEffect(() => {
     if (streakPulseToken !== lastStreakTokenRef.current) {
       lastStreakTokenRef.current = streakPulseToken;
       setAnimateFlame(true);
@@ -178,30 +207,40 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
 
   const handleMicOrbTap = () => {
     if (recorder.status === 'recording') {
-      playSound('micStop');
+      primeDotAudioPlayer();
+      playUiSound('micStop');
       void recorder.finishRecording();
       return;
     }
     if (recorder.status === 'transcribing') return;
-    playSound('micStart');
+    primeDotAudioPlayer();
+    playUiSound('micStart');
     void recorder.startRecording();
   };
+
+  useEffect(() => {
+    if (pendingMicStart && recorder.status === 'idle') {
+      onConsumeMicStart?.();
+      playUiSound('micStart');
+      void recorder.startRecording();
+    }
+  }, [pendingMicStart, onConsumeMicStart, recorder.status, recorder.startRecording]);
 
   useEffect(() => {
     if (micTriggerToken !== lastMicTokenRef.current) {
       lastMicTokenRef.current = micTriggerToken;
       if (recorder.status === 'recording') {
-        playSound('micStop');
+        playUiSound('micStop');
         void recorder.finishRecording();
       } else if (recorder.status === 'idle') {
-        playSound('micStart');
+        playUiSound('micStart');
         void recorder.startRecording();
       }
     }
-  }, [micTriggerToken, recorder]);
+  }, [micTriggerToken, recorder.status, recorder.startRecording, recorder.finishRecording]);
 
   const handleOpenTypeInstead = () => {
-    playSound('pop');
+    playUiSound('tap');
     setShowTypeInput((v) => !v);
     setTimeout(() => inputRef.current?.focus(), 40);
   };
@@ -210,10 +249,12 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
     e.preventDefault();
     const trimmed = inputText.trim();
     if (!trimmed) {
-      playSound('error');
+      playUiSound('error');
       return;
     }
 
+    primeDotAudioPlayer();
+    playUiSound('primary');
     setInputText('');
     setShowTypeInput(false);
     setEditingTime(false);
@@ -257,7 +298,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8]">
             {new Date(nowTick).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
             <span aria-hidden="true"> · </span>
-            <span>{isOnline ? 'Ready' : 'Offline mode'}</span>
+            <span>{isOnline ? 'Ready' : 'Reconnecting'}</span>
           </p>
           <h1 className="text-3xl font-black tracking-tight text-slate-900">Home</h1>
           <p data-testid="daily-warm-line" className="text-xs font-bold text-slate-600 pt-0.5">
@@ -292,12 +333,35 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
         </div>
       </div>
 
-      {/* Big Blue Hero Card: Mascot Speech Bubble + Large White Mic Orb + Tap to speak + or type instead */}
+      {/* Big Blue Hero Card: Mascot Speech Bubble + Voice Mute + Large White Mic Orb */}
       <div
         data-testid="home-hero-card"
         className="chunky-card-blue text-white p-5 sm:p-6 space-y-6"
       >
-        <CompanionMascot mood={mascotMood} tip={greetingText} variant="hero" />
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <CompanionMascot mood={mascotMood} tip={greetingText} variant="hero" />
+          </div>
+          {onToggleDotVoiceMute && (
+            <button
+              type="button"
+              data-testid="home-voice-mute-btn"
+              onClick={() => {
+                playSound('pop');
+                onToggleDotVoiceMute();
+              }}
+              aria-pressed={!dotVoiceMuted}
+              aria-label={dotVoiceMuted ? 'Unmute Dot spoken replies' : 'Mute Dot spoken replies'}
+              className="min-w-[44px] min-h-[44px] rounded-[14px] bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center shrink-0 transition active:translate-y-[2px]"
+            >
+              {dotVoiceMuted ? (
+                <VolumeX className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
+              )}
+            </button>
+          )}
+        </div>
 
         {/* Large White Mic Orb with Two Slow 3s Ripple Rings */}
         <div className="flex flex-col items-center justify-center pt-1 pb-1 gap-3.5">
@@ -340,9 +404,9 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="text-base font-black text-white">
               {isListening
-                ? 'Dot is listening until you tap Done'
+                ? 'Listening...'
                 : isTranscribing || isParsingOnline
-                ? 'Dot is cleaning this up for you...'
+                ? 'Got it, setting that up...'
                 : 'Tap to speak'}
             </span>
             <span
@@ -367,7 +431,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   : isTranscribing
                   ? 'Transcribing'
                   : isParsingOnline
-                  ? 'Dot refining'
+                  ? 'Setting up'
                   : 'Ready'}
               </span>
             </span>
@@ -384,7 +448,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-black text-[#172554]">Dot</p>
                   <p className="text-[11px] font-bold text-[#1D4ED8]">
-                    Speak naturally — pause anytime. Tap Done when you finish.
+                    Listening... speak naturally, pause anytime. Tap Done when you finish.
                   </p>
                 </div>
               </div>
@@ -423,7 +487,8 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   type="button"
                   data-testid="mic-done-btn"
                   onClick={() => {
-                    playSound('micStop');
+                    primeDotAudioPlayer();
+                    playUiSound('micStop');
                     void recorder.finishRecording();
                   }}
                   className="chunky-btn chunky-btn-done min-h-[46px] text-sm font-black inline-flex items-center justify-center gap-1.5"
@@ -435,7 +500,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   type="button"
                   data-testid="mic-cancel-btn"
                   onClick={() => {
-                    playSound('delete');
+                    playUiSound('delete');
                     recorder.cancelRecording();
                   }}
                   className="chunky-btn chunky-btn-soft min-h-[46px] text-sm font-black text-slate-700 inline-flex items-center justify-center gap-1.5"
@@ -458,23 +523,83 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                 <p className="text-xs font-black text-[#172554]">Dot</p>
                 <p className="text-xs font-extrabold text-[#1D4ED8]">
                   {isTranscribing
-                    ? 'Listening to your full recording and cleaning it up...'
-                    : 'I am turning this into a clean plan for you...'}
+                    ? 'Listening to your recording...'
+                    : 'Got it, setting that up...'}
                 </p>
               </div>
             </div>
           )}
 
           {!isListening && !isTranscribing && (
-            <button
-              type="button"
-              onClick={handleOpenTypeInstead}
-              data-testid="type-instead-link"
-              className="min-h-[44px] px-4 rounded-[14px] text-sm font-extrabold text-[#E3EDFF] hover:text-white hover:bg-white/10 inline-flex items-center gap-1.5 underline underline-offset-4 transition active:translate-y-[2px]"
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={handleOpenTypeInstead}
+                data-testid="type-instead-link"
+                className="min-h-[44px] px-3.5 rounded-[14px] text-sm font-extrabold text-[#E3EDFF] hover:text-white hover:bg-white/10 inline-flex items-center gap-1.5 underline underline-offset-4 transition active:translate-y-[2px]"
+              >
+                <Keyboard className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+                <span>{showTypeInput ? 'Hide typing box' : 'or type instead'}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="home-ask-dot-btn"
+                onClick={() => {
+                  primeDotAudioPlayer();
+                  playUiSound('drawerOpen');
+                  onOpenAskDot();
+                }}
+                className="min-h-[44px] px-3.5 rounded-[14px] bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-black text-white inline-flex items-center gap-1.5 transition active:translate-y-[2px]"
+              >
+                <MessageSquare className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+                <span>Ask Dot</span>
+              </button>
+
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  setImageError(null);
+                  try {
+                    await onUploadImage(file, 'today');
+                  } catch (err: unknown) {
+                    playSound('error');
+                    setImageError(
+                      err instanceof Error ? err.message : 'Could not read that photo.'
+                    );
+                  }
+                }}
+                className="hidden"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                data-testid="home-upload-photo-btn"
+                onClick={() => {
+                  playSound('pop');
+                  setImageError(null);
+                  imageInputRef.current?.click();
+                }}
+                className="min-h-[44px] px-3.5 rounded-[14px] bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-black text-white inline-flex items-center gap-1.5 transition active:translate-y-[2px]"
+              >
+                <Camera className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+                <span>Upload photo</span>
+              </button>
+            </div>
+          )}
+
+          {imageError && (
+            <p
+              role="status"
+              className="w-full text-xs font-extrabold text-[#C2410C] bg-[#FFF7ED] border border-[#FED7AA] rounded-[14px] px-4 py-2.5 text-center"
             >
-              <Keyboard className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
-              <span>{showTypeInput ? 'Hide typing box' : 'or type instead'}</span>
-            </button>
+              {imageError}
+            </p>
           )}
         </div>
 
@@ -547,16 +672,18 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
 
       {/* Dot Confirm Card (Save / Change before items are committed) */}
       {dotDraft && dotDraft.items.length > 0 && (
-        <DotConfirmCard
-          draft={dotDraft}
-          isBusy={isParsingOnline}
-          onUpdateCleanedTranscript={onUpdateDotCleanedTranscript}
-          onApplyClarificationOption={onApplyDotClarificationOption}
-          onToggleSelect={onToggleDotDraftSelect}
-          onUpdateItem={onUpdateDotDraftItem}
-          onSaveSelected={onSaveDotDrafts}
-          onDiscard={onDiscardDotDrafts}
-        />
+        <div ref={dotCardAnchorRef}>
+          <DotConfirmCard
+            draft={dotDraft}
+            isBusy={isParsingOnline}
+            onUpdateCleanedTranscript={onUpdateDotCleanedTranscript}
+            onApplyClarificationOption={onApplyDotClarificationOption}
+            onToggleSelect={onToggleDotDraftSelect}
+            onUpdateItem={onUpdateDotDraftItem}
+            onSaveSelected={onSaveDotDrafts}
+            onDiscard={onDiscardDotDrafts}
+          />
+        </div>
       )}
 
       {/* Instant Confirmation Card (appears cleanly after adding a reminder) */}

@@ -1,6 +1,7 @@
 import type {
   BrainDumpItem,
   Challenge30State,
+  DotChatMessage,
   MoodLevel,
   MonthGoalItem,
   QuickWinItem,
@@ -28,7 +29,8 @@ export interface LocalSyncOperation {
     | 'routineLogs'
     | 'profile'
     | 'plannerItems'
-    | 'plannerEntries';
+    | 'plannerEntries'
+    | 'chatMessages';
   action: 'upsert' | 'delete';
   docId: string;
   needsAiRefine?: boolean;
@@ -49,6 +51,7 @@ export interface LocalCompanionState {
   weekGoals: WeekGoalItem[];
   brainDumpItems: BrainDumpItem[];
   challenge30: Challenge30State | null;
+  chatMessages: DotChatMessage[];
   preferences: UserPreferences;
   syncQueue: LocalSyncOperation[];
   seeded: boolean;
@@ -115,6 +118,7 @@ export function buildEmptyState(): LocalCompanionState {
     weekGoals: [],
     brainDumpItems: [],
     challenge30: null,
+    chatMessages: [],
     preferences: {
       morningBriefingTime: '06:00',
       morningBriefingEnabled: true,
@@ -132,6 +136,13 @@ export function buildEmptyState(): LocalCompanionState {
       monthGoalsReminderEnabled: true,
       alarmStyleEnabled: true,
       aiAllowGratitude: false,
+      preferredName: '',
+      pronouns: '',
+      dailyFocus: '',
+      dotVoiceGender: 'female',
+      dotTone: 'gentle',
+      dotVoiceMuted: false,
+      onboardingCompleted: false,
       lastPlanTomorrowDateKey: '',
       lastSundayResetDateKey: '',
       lastMonthGoalsDateKey: '',
@@ -162,6 +173,7 @@ export function normalizeLoadedState(raw: Partial<LocalCompanionState>): LocalCo
     weekGoals: Array.isArray(raw.weekGoals) ? raw.weekGoals : [],
     brainDumpItems: Array.isArray(raw.brainDumpItems) ? raw.brainDumpItems : [],
     challenge30: raw.challenge30 && typeof raw.challenge30 === 'object' ? raw.challenge30 : null,
+    chatMessages: Array.isArray(raw.chatMessages) ? raw.chatMessages : [],
     syncQueue: Array.isArray(raw.syncQueue) ? raw.syncQueue : [],
     seeded: Boolean(raw.seeded),
     preferences: {
@@ -183,6 +195,25 @@ export function normalizeLoadedState(raw: Partial<LocalCompanionState>): LocalCo
       monthGoalsReminderEnabled: raw.preferences?.monthGoalsReminderEnabled ?? true,
       alarmStyleEnabled: raw.preferences?.alarmStyleEnabled ?? true,
       aiAllowGratitude: Boolean(raw.preferences?.aiAllowGratitude ?? false),
+      preferredName:
+        typeof raw.preferences?.preferredName === 'string'
+          ? raw.preferences.preferredName.slice(0, 80)
+          : '',
+      pronouns:
+        typeof raw.preferences?.pronouns === 'string'
+          ? raw.preferences.pronouns.slice(0, 40)
+          : '',
+      dailyFocus:
+        typeof raw.preferences?.dailyFocus === 'string'
+          ? raw.preferences.dailyFocus.slice(0, 300)
+          : '',
+      dotVoiceGender: raw.preferences?.dotVoiceGender === 'male' ? 'male' : 'female',
+      dotTone:
+        raw.preferences?.dotTone === 'focused' || raw.preferences?.dotTone === 'direct'
+          ? raw.preferences.dotTone
+          : 'gentle',
+      dotVoiceMuted: Boolean(raw.preferences?.dotVoiceMuted ?? false),
+      onboardingCompleted: Boolean(raw.preferences?.onboardingCompleted ?? false),
     },
   };
 }

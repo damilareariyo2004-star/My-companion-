@@ -16,6 +16,9 @@ import type {
   BrainDumpCategory,
   BrainDumpItem,
   Challenge30State,
+  DotChatMessage,
+  DotTone,
+  DotVoiceGender,
   ItemScope,
   ItemType,
   MoodLevel,
@@ -79,6 +82,9 @@ export async function upsertUserProfileInCloud(
     typeof prefs.planTomorrowTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(prefs.planTomorrowTime)
       ? prefs.planTomorrowTime
       : '21:00';
+  const dotVoiceGender: DotVoiceGender = prefs.dotVoiceGender === 'male' ? 'male' : 'female';
+  const dotTone: DotTone =
+    prefs.dotTone === 'focused' || prefs.dotTone === 'direct' ? prefs.dotTone : 'gentle';
   const prefFields = {
     email: email.slice(0, 320),
     displayName: (displayName || 'Companion User').slice(0, 120),
@@ -96,6 +102,13 @@ export async function upsertUserProfileInCloud(
     monthGoalsReminderEnabled: prefs.monthGoalsReminderEnabled ?? true,
     alarmStyleEnabled: prefs.alarmStyleEnabled ?? true,
     aiAllowGratitude: Boolean(prefs.aiAllowGratitude ?? false),
+    preferredName: typeof prefs.preferredName === 'string' ? prefs.preferredName.trim().slice(0, 80) : '',
+    pronouns: typeof prefs.pronouns === 'string' ? prefs.pronouns.trim().slice(0, 40) : '',
+    dailyFocus: typeof prefs.dailyFocus === 'string' ? prefs.dailyFocus.trim().slice(0, 300) : '',
+    dotVoiceGender,
+    dotTone,
+    dotVoiceMuted: Boolean(prefs.dotVoiceMuted ?? false),
+    onboardingCompleted: Boolean(prefs.onboardingCompleted ?? false),
   };
   try {
     const snap = await getDoc(ref);
@@ -114,6 +127,56 @@ export async function upsertUserProfileInCloud(
     }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function upsertChatMessageInCloud(uid: string, msg: DotChatMessage): Promise<void> {
+  const id = sanitizeId(msg.id);
+  const path = `users/${uid}/chatMessages/${id}`;
+  const ref = doc(db, 'users', uid, 'chatMessages', id);
+  const safeContent = (msg.content || '').trim().slice(0, 4000) || '...';
+  const imageSummary =
+    typeof msg.imageSummary === 'string' && msg.imageSummary.trim()
+      ? msg.imageSummary.trim().slice(0, 300)
+      : undefined;
+  const actionSummary =
+    typeof msg.actionSummary === 'string' && msg.actionSummary.trim()
+      ? msg.actionSummary.trim().slice(0, 240)
+      : undefined;
+  try {
+    const existing = await getDoc(ref);
+    if (!existing.exists()) {
+      await setDoc(ref, {
+        id,
+        ownerId: uid,
+        role: msg.role === 'assistant' ? 'assistant' : 'user',
+        content: safeContent,
+        ...(imageSummary ? { imageSummary } : {}),
+        ...(actionSummary ? { actionSummary } : {}),
+        clientCreatedAtMs: Math.max(0, Math.round(msg.clientCreatedAtMs || Date.now())),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        content: safeContent,
+        ...(imageSummary ? { imageSummary } : {}),
+        ...(actionSummary ? { actionSummary } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteChatMessageInCloud(uid: string, messageId: string): Promise<void> {
+  const id = sanitizeId(messageId);
+  const path = `users/${uid}/chatMessages/${id}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'chatMessages', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
 
@@ -165,6 +228,17 @@ export async function upsertReminderInCloud(uid: string, item: ReminderItem): Pr
     typeof item.lastResetPeriodKey === 'string' && item.lastResetPeriodKey.trim()
       ? item.lastResetPeriodKey.trim().slice(0, 16)
       : undefined;
+  const triggerAtMs =
+    typeof item.triggerAtMs === 'number' && Number.isFinite(item.triggerAtMs)
+      ? Math.max(0, Math.round(item.triggerAtMs))
+      : undefined;
+  const deadlineAtMs =
+    typeof item.deadlineAtMs === 'number' && Number.isFinite(item.deadlineAtMs)
+      ? Math.max(0, Math.round(item.deadlineAtMs))
+      : undefined;
+  const triggerMode =
+    item.triggerMode === 'exact' || item.triggerMode === 'advance' ? item.triggerMode : undefined;
+  const notified = typeof item.notified === 'boolean' ? item.notified : undefined;
   const optionalFields = {
     ...(color ? { color } : {}),
     ...(scope ? { scope } : {}),
@@ -181,6 +255,10 @@ export async function upsertReminderInCloud(uid: string, item: ReminderItem): Pr
     ...(notes !== undefined ? { notes } : {}),
     ...(typeof item.isBrainDumpTop3 === 'boolean' ? { isBrainDumpTop3: item.isBrainDumpTop3 } : {}),
     ...(lastResetPeriodKey !== undefined ? { lastResetPeriodKey } : {}),
+    ...(triggerAtMs !== undefined ? { triggerAtMs } : {}),
+    ...(deadlineAtMs !== undefined ? { deadlineAtMs } : {}),
+    ...(triggerMode !== undefined ? { triggerMode } : {}),
+    ...(notified !== undefined ? { notified } : {}),
   };
   try {
     const existing = await getDoc(ref);
@@ -525,7 +603,8 @@ export function subscribeToUserVault(
       monthReviews: Record<string, string>;
       challenge30: Challenge30State | null;
     }) => void;
-    onPreferences: (prefs: Partial<UserPreferences>) => void;
+    onPreferences: (prefs: Partial<UserPreferences>, meta?: { exists: boolean }) => void;
+    onChatMessages?: (messages: DotChatMessage[]) => void;
     onError?: (err: Error) => void;
   }
 ): Unsubscribe {
@@ -556,22 +635,40 @@ export function subscribeToUserVault(
               // Ignore malformed JSON
             }
           }
-          callbacks.onPreferences({
-            morningBriefingTime: typeof data.morningBriefingTime === 'string' ? data.morningBriefingTime : '06:00',
-            pushEnabled: Boolean(data.pushEnabled),
-            ...(typeof data.morningBriefingEnabled === 'boolean' ? { morningBriefingEnabled: data.morningBriefingEnabled } : {}),
-            ...(typeof data.soundEnabled === 'boolean' ? { soundEnabled: data.soundEnabled } : {}),
-            ...(typeof data.soundVolume === 'number' ? { soundVolume: data.soundVolume } : {}),
-            ...(typeof data.vibrationEnabled === 'boolean' ? { vibrationEnabled: data.vibrationEnabled } : {}),
-            ...(typeof data.sundayRestEnabled === 'boolean' ? { sundayRestEnabled: data.sundayRestEnabled } : {}),
-            ...(typeof data.planTomorrowEnabled === 'boolean' ? { planTomorrowEnabled: data.planTomorrowEnabled } : {}),
-            ...(typeof data.planTomorrowTime === 'string' ? { planTomorrowTime: data.planTomorrowTime } : {}),
-            ...(typeof data.sundayResetReminderEnabled === 'boolean' ? { sundayResetReminderEnabled: data.sundayResetReminderEnabled } : {}),
-            ...(typeof data.monthGoalsReminderEnabled === 'boolean' ? { monthGoalsReminderEnabled: data.monthGoalsReminderEnabled } : {}),
-            ...(typeof data.alarmStyleEnabled === 'boolean' ? { alarmStyleEnabled: data.alarmStyleEnabled } : {}),
-            ...(typeof data.aiAllowGratitude === 'boolean' ? { aiAllowGratitude: data.aiAllowGratitude } : {}),
-            ...(snoozeUsageCounts ? { snoozeUsageCounts } : {}),
-          });
+          callbacks.onPreferences(
+            {
+              morningBriefingTime: typeof data.morningBriefingTime === 'string' ? data.morningBriefingTime : '06:00',
+              pushEnabled: Boolean(data.pushEnabled),
+              ...(typeof data.morningBriefingEnabled === 'boolean' ? { morningBriefingEnabled: data.morningBriefingEnabled } : {}),
+              ...(typeof data.soundEnabled === 'boolean' ? { soundEnabled: data.soundEnabled } : {}),
+              ...(typeof data.soundVolume === 'number' ? { soundVolume: data.soundVolume } : {}),
+              ...(typeof data.vibrationEnabled === 'boolean' ? { vibrationEnabled: data.vibrationEnabled } : {}),
+              ...(typeof data.sundayRestEnabled === 'boolean' ? { sundayRestEnabled: data.sundayRestEnabled } : {}),
+              ...(typeof data.planTomorrowEnabled === 'boolean' ? { planTomorrowEnabled: data.planTomorrowEnabled } : {}),
+              ...(typeof data.planTomorrowTime === 'string' ? { planTomorrowTime: data.planTomorrowTime } : {}),
+              ...(typeof data.sundayResetReminderEnabled === 'boolean' ? { sundayResetReminderEnabled: data.sundayResetReminderEnabled } : {}),
+              ...(typeof data.monthGoalsReminderEnabled === 'boolean' ? { monthGoalsReminderEnabled: data.monthGoalsReminderEnabled } : {}),
+              ...(typeof data.alarmStyleEnabled === 'boolean' ? { alarmStyleEnabled: data.alarmStyleEnabled } : {}),
+              ...(typeof data.aiAllowGratitude === 'boolean' ? { aiAllowGratitude: data.aiAllowGratitude } : {}),
+              ...(typeof data.preferredName === 'string' ? { preferredName: data.preferredName } : {}),
+              ...(typeof data.pronouns === 'string' ? { pronouns: data.pronouns } : {}),
+              ...(typeof data.dailyFocus === 'string' ? { dailyFocus: data.dailyFocus } : {}),
+              ...(data.dotVoiceGender === 'female' || data.dotVoiceGender === 'male'
+                ? { dotVoiceGender: data.dotVoiceGender }
+                : {}),
+              ...(data.dotTone === 'gentle' || data.dotTone === 'focused' || data.dotTone === 'direct'
+                ? { dotTone: data.dotTone }
+                : {}),
+              ...(typeof data.dotVoiceMuted === 'boolean' ? { dotVoiceMuted: data.dotVoiceMuted } : {}),
+              ...(typeof data.onboardingCompleted === 'boolean'
+                ? { onboardingCompleted: data.onboardingCompleted }
+                : {}),
+              ...(snoozeUsageCounts ? { snoozeUsageCounts } : {}),
+            },
+            { exists: true }
+          );
+        } else {
+          callbacks.onPreferences({}, { exists: false });
         }
       },
       handleErr(OperationType.GET, `users/${uid}`)
@@ -613,6 +710,13 @@ export function subscribeToUserVault(
             notes: typeof data.notes === 'string' ? data.notes : undefined,
             isBrainDumpTop3: typeof data.isBrainDumpTop3 === 'boolean' ? data.isBrainDumpTop3 : undefined,
             lastResetPeriodKey: typeof data.lastResetPeriodKey === 'string' ? data.lastResetPeriodKey : undefined,
+            triggerAtMs: typeof data.triggerAtMs === 'number' ? data.triggerAtMs : undefined,
+            deadlineAtMs: typeof data.deadlineAtMs === 'number' ? data.deadlineAtMs : undefined,
+            triggerMode:
+              data.triggerMode === 'exact' || data.triggerMode === 'advance'
+                ? data.triggerMode
+                : undefined,
+            notified: typeof data.notified === 'boolean' ? data.notified : undefined,
             pendingSync: false,
             clientCreatedAtMs: Number(data.dueAtMs || Date.now()),
             clientUpdatedAtMs: Date.now(),
@@ -822,6 +926,35 @@ export function subscribeToUserVault(
     );
   }
 
+  if (callbacks.onChatMessages) {
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'users', uid, 'chatMessages'), where('ownerId', '==', uid)),
+        (snap) => {
+          const messages: DotChatMessage[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                ownerId: String(data.ownerId || uid),
+                role: (data.role === 'assistant' ? 'assistant' : 'user') as 'user' | 'assistant',
+                content: String(data.content || ''),
+                imageSummary:
+                  typeof data.imageSummary === 'string' && data.imageSummary ? data.imageSummary : undefined,
+                actionSummary:
+                  typeof data.actionSummary === 'string' && data.actionSummary ? data.actionSummary : undefined,
+                pendingSync: false,
+                clientCreatedAtMs: Number(data.clientCreatedAtMs || Date.now()),
+              };
+            })
+            .sort((a, b) => a.clientCreatedAtMs - b.clientCreatedAtMs);
+          callbacks.onChatMessages?.(messages);
+        },
+        handleErr(OperationType.LIST, `users/${uid}/chatMessages`)
+      )
+    );
+  }
+
   return () => {
     for (const u of unsubs) u();
   };
@@ -988,6 +1121,7 @@ export async function flushOfflineQueue(
     routineLogs: 3,
     plannerItems: 4,
     plannerEntries: 5,
+    chatMessages: 6,
   };
   const orderedOps = [...state.syncQueue].sort(
     (a, b) => orderRank[a.collection] - orderRank[b.collection]
@@ -1037,6 +1171,14 @@ export async function flushOfflineQueue(
           if (payload) await upsertPlannerEntryInCloud(uid, payload);
         }
         syncedCount++;
+      } else if (op.collection === 'chatMessages') {
+        if (op.action === 'delete') {
+          await deleteChatMessageInCloud(uid, op.docId);
+        } else {
+          const msg = state.chatMessages.find((m) => m.id === op.docId);
+          if (msg) await upsertChatMessageInCloud(uid, { ...msg, ownerId: uid });
+        }
+        syncedCount++;
       }
     } catch {
       remainingQueue.push(op);
@@ -1058,6 +1200,7 @@ export async function flushOfflineQueue(
       monthGoals: state.monthGoals.map((i) => ({ ...i, pendingSync: !allDone && i.pendingSync, ownerId: uid })),
       weekGoals: state.weekGoals.map((i) => ({ ...i, pendingSync: !allDone && i.pendingSync, ownerId: uid })),
       brainDumpItems: state.brainDumpItems.map((i) => ({ ...i, pendingSync: !allDone && i.pendingSync, ownerId: uid })),
+      chatMessages: state.chatMessages.map((m) => ({ ...m, pendingSync: !allDone && m.pendingSync, ownerId: uid })),
       challenge30: state.challenge30
         ? { ...state.challenge30, pendingSync: !allDone && state.challenge30.pendingSync, ownerId: uid }
         : null,

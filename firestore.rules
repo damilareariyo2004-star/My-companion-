@@ -52,6 +52,13 @@ service cloud.firestore {
           'monthGoalsReminderEnabled',
           'alarmStyleEnabled',
           'aiAllowGratitude',
+          'preferredName',
+          'pronouns',
+          'dailyFocus',
+          'dotVoiceGender',
+          'dotTone',
+          'dotVoiceMuted',
+          'onboardingCompleted',
           'createdAt',
           'updatedAt'
         ])
@@ -73,6 +80,13 @@ service cloud.firestore {
         && (!('monthGoalsReminderEnabled' in data) || data.monthGoalsReminderEnabled is bool)
         && (!('alarmStyleEnabled' in data) || data.alarmStyleEnabled is bool)
         && (!('aiAllowGratitude' in data) || data.aiAllowGratitude is bool)
+        && (!('preferredName' in data) || (data.preferredName is string && data.preferredName.size() <= 80))
+        && (!('pronouns' in data) || (data.pronouns is string && data.pronouns.size() <= 40))
+        && (!('dailyFocus' in data) || (data.dailyFocus is string && data.dailyFocus.size() <= 300))
+        && (!('dotVoiceGender' in data) || data.dotVoiceGender in ['female', 'male'])
+        && (!('dotTone' in data) || data.dotTone in ['gentle', 'focused', 'direct'])
+        && (!('dotVoiceMuted' in data) || data.dotVoiceMuted is bool)
+        && (!('onboardingCompleted' in data) || data.onboardingCompleted is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -106,6 +120,10 @@ service cloud.firestore {
           'notes',
           'isBrainDumpTop3',
           'lastResetPeriodKey',
+          'triggerAtMs',
+          'deadlineAtMs',
+          'triggerMode',
+          'notified',
           'createdAt',
           'updatedAt'
         ])
@@ -135,6 +153,10 @@ service cloud.firestore {
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
         && (!('isBrainDumpTop3' in data) || data.isBrainDumpTop3 is bool)
         && (!('lastResetPeriodKey' in data) || (data.lastResetPeriodKey is string && data.lastResetPeriodKey.size() <= 16))
+        && (!('triggerAtMs' in data) || (data.triggerAtMs is int && data.triggerAtMs >= 0))
+        && (!('deadlineAtMs' in data) || (data.deadlineAtMs is int && data.deadlineAtMs >= 0))
+        && (!('triggerMode' in data) || data.triggerMode in ['exact', 'advance'])
+        && (!('notified' in data) || data.notified is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -225,6 +247,20 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidChatMessage(data, userId, messageId) {
+      return data.keys().hasAll(['id', 'ownerId', 'role', 'content', 'clientCreatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'role', 'content', 'imageSummary', 'actionSummary', 'clientCreatedAtMs', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == messageId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 4000
+        && (!('imageSummary' in data) || (data.imageSummary is string && data.imageSummary.size() <= 300))
+        && (!('actionSummary' in data) || (data.actionSummary is string && data.actionSummary.size() <= 240))
+        && data.clientCreatedAtMs is int && data.clientCreatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- User Profile Document ---
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -258,6 +294,13 @@ service cloud.firestore {
             'monthGoalsReminderEnabled',
             'alarmStyleEnabled',
             'aiAllowGratitude',
+            'preferredName',
+            'pronouns',
+            'dailyFocus',
+            'dotVoiceGender',
+            'dotTone',
+            'dotVoiceMuted',
+            'onboardingCompleted',
             'updatedAt'
           ])
         );
@@ -305,6 +348,10 @@ service cloud.firestore {
               'notes',
               'isBrainDumpTop3',
               'lastResetPeriodKey',
+              'triggerAtMs',
+              'deadlineAtMs',
+              'triggerMode',
+              'notified',
               'updatedAt'
             ])
           );
@@ -447,6 +494,32 @@ service cloud.firestore {
             ])
           );
         allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+
+      // --- Ask Dot AI Chat History ---
+      match /chatMessages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(messageId)
+          && isOwner(userId)
+          && isValidChatMessage(incoming(), userId, messageId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(messageId)
+          && isOwner(userId)
+          && isValidChatMessage(incoming(), userId, messageId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().role == existing().role
+          && incoming().clientCreatedAtMs == existing().clientCreatedAtMs
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['content', 'imageSummary', 'actionSummary', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(messageId) && isOwner(userId);
       }
     }
   }
