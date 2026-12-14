@@ -294,14 +294,14 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
     <section aria-label="Home" className="space-y-5">
       {/* Compact Top Bar Title + Daily Warm Line + Progress + Help */}
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8]">
+        <div className="min-w-0 space-y-1">
+          <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#1D4ED8] dark:text-[#60A5FA]">
             {new Date(nowTick).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
             <span aria-hidden="true"> · </span>
             <span>{isOnline ? 'Ready' : 'Reconnecting'}</span>
           </p>
-          <h1 className="text-3xl font-black tracking-tight text-slate-900">Home</h1>
-          <p data-testid="daily-warm-line" className="text-xs font-bold text-slate-600 pt-0.5">
+          <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-50">Home</h1>
+          <p data-testid="daily-warm-line" className="text-sm font-semibold text-slate-600 dark:text-slate-300">
             {getDailyWarmLine(nowTick)}
           </p>
         </div>
@@ -441,13 +441,13 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           {isListening && (
             <div
               data-testid="continuous-recording-controls"
-              className="w-full rounded-[18px] bg-white text-slate-900 border-2 border-[#DCE6F8] p-4 space-y-3"
+              className="w-full rounded-[18px] bg-white dark:bg-[#131D33] text-slate-900 dark:text-slate-100 border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-4 space-y-3"
             >
               <div className="flex items-center gap-2.5">
                 <MascotAvatar mood="idle" tone="blue-on-white" className="w-9 h-9" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-black text-[#172554]">Dot</p>
-                  <p className="text-[11px] font-bold text-[#1D4ED8]">
+                  <p className="text-xs font-black text-[#172554] dark:text-slate-100">Dot</p>
+                  <p className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#60A5FA]">
                     Listening... speak naturally, pause anytime. Tap Done when you finish.
                   </p>
                 </div>
@@ -458,26 +458,26 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-[#C2410C] animate-pulse" />
                   <span
                     data-testid="recording-timer"
-                    className="text-xl font-black text-[#C2410C] tabular-nums"
+                    className="text-xl font-black text-[#C2410C] dark:text-[#FDBA74] tabular-nums"
                   >
                     {recorder.elapsedFormatted}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold text-[#1D4ED8]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold text-[#1D4ED8] dark:text-[#93C5FD]">
                   {recorder.wakeLockActive && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] px-2.5 py-0.5">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] px-2.5 py-0.5">
                       <Shield className="w-3 h-3" aria-hidden="true" />
                       Screen awake
                     </span>
                   )}
-                  <span className="rounded-full bg-[#F4F8FF] border border-[#DCE6F8] px-2.5 py-0.5 tabular-nums">
+                  <span className="rounded-full bg-[#F4F8FF] dark:bg-[#192642] border border-[#DCE6F8] dark:border-[#2A3E66] px-2.5 py-0.5 tabular-nums">
                     {recorder.chunkCount} {recorder.chunkCount === 1 ? 'chunk' : 'chunks'} saved
                   </span>
                 </div>
               </div>
 
               {recorder.liveTranscript && (
-                <p className="rounded-[12px] bg-[#F4F8FF] border border-[#DCE6F8] px-3 py-2 text-xs font-bold text-slate-800">
+                <p className="rounded-[12px] bg-[#F4F8FF] dark:bg-[#0F172A] border border-[#DCE6F8] dark:border-[#243558] px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
                   “{recorder.liveTranscript}”
                 </p>
               )}
@@ -503,7 +503,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                     playUiSound('delete');
                     recorder.cancelRecording();
                   }}
-                  className="chunky-btn chunky-btn-soft min-h-[46px] text-sm font-black text-slate-700 inline-flex items-center justify-center gap-1.5"
+                  className="chunky-btn chunky-btn-soft min-h-[46px] text-sm font-black inline-flex items-center justify-center gap-1.5"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                   <span>Cancel</span>
@@ -516,12 +516,12 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           {(isTranscribing || isParsingOnline) && !isListening && (
             <div
               data-testid="dot-refining-status"
-              className="w-full rounded-[18px] bg-white text-slate-900 border-2 border-[#DCE6F8] px-4 py-3 flex items-center gap-3"
+              className="w-full rounded-[18px] bg-white dark:bg-[#131D33] text-slate-900 dark:text-slate-100 border-2 border-[#DCE6F8] dark:border-[#2A3E66] px-4 py-3 flex items-center gap-3"
             >
               <MascotAvatar mood="bouncing" tone="blue-on-white" className="w-10 h-10" />
               <div className="min-w-0">
-                <p className="text-xs font-black text-[#172554]">Dot</p>
-                <p className="text-xs font-extrabold text-[#1D4ED8]">
+                <p className="text-xs font-black text-[#172554] dark:text-slate-100">Dot</p>
+                <p className="text-xs font-extrabold text-[#1D4ED8] dark:text-[#60A5FA]">
                   {isTranscribing
                     ? 'Listening to your recording...'
                     : 'Got it, setting that up...'}
@@ -596,7 +596,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           {imageError && (
             <p
               role="status"
-              className="w-full text-xs font-extrabold text-[#C2410C] bg-[#FFF7ED] border border-[#FED7AA] rounded-[14px] px-4 py-2.5 text-center"
+              className="w-full text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74] bg-[#FFF7ED] dark:bg-[#2B190E] border border-[#FED7AA] dark:border-[#7C3A16] rounded-[14px] px-4 py-2.5 text-center"
             >
               {imageError}
             </p>
@@ -607,7 +607,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
         {showTypeInput && !isListening && !isTranscribing && (
           <form
             onSubmit={handleSubmit}
-            className="rounded-[18px] bg-white text-slate-900 border-2 border-[#DCE6F8] p-4 space-y-3.5"
+            className="rounded-[18px] bg-white dark:bg-[#131D33] text-slate-900 dark:text-slate-100 border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-4 space-y-3.5"
           >
             <label htmlFor="quick-capture-input" className="sr-only">
               What do you want to remember?
@@ -626,7 +626,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               }}
               placeholder='Type: "Finish slides at 4pm; reach out to 2 people this week"'
               maxLength={1000}
-              className="w-full min-h-[72px] resize-none rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-4 py-3 text-base font-bold text-slate-900 placeholder:text-slate-600 focus:border-[#1D4ED8] focus:bg-white focus:outline-none transition leading-relaxed"
+              className="companion-input w-full min-h-[76px] resize-none rounded-[14px] px-4 py-3 text-base font-semibold leading-relaxed"
             />
 
             <button
@@ -638,8 +638,8 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               <span>{isParsingOnline ? 'Dot is checking...' : 'Review & Save'}</span>
             </button>
 
-            <div className="space-y-1.5 pt-0.5">
-              <p className="text-xs font-extrabold text-slate-600">Tap an example:</p>
+            <div className="space-y-2 pt-0.5">
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-400">Tap an example:</p>
               <div className="flex flex-wrap gap-2">
                 {EXAMPLE_PROMPTS.map((example) => (
                   <button
@@ -650,7 +650,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                       setInputText(example);
                       inputRef.current?.focus();
                     }}
-                    className="min-h-[44px] rounded-[14px] bg-[#E3EDFF] border-2 border-[#DCE6F8] px-3 py-1.5 text-xs font-extrabold text-[#1D4ED8] hover:bg-[#DBEAFE] transition text-left"
+                    className="min-h-[44px] rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#2A3E66] px-3 py-1.5 text-xs font-bold text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#DBEAFE] dark:hover:bg-[#223458] transition text-left"
                   >
                     “{example}”
                   </button>
@@ -663,7 +663,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
         {recorder.recorderError && (
           <p
             role="status"
-            className="text-xs font-extrabold text-[#C2410C] bg-[#FFF7ED] border border-[#FED7AA] rounded-[14px] px-4 py-3"
+            className="text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74] bg-[#FFF7ED] dark:bg-[#2B190E] border border-[#FED7AA] dark:border-[#7C3A16] rounded-[14px] px-4 py-3"
           >
             {recorder.recorderError}
           </p>
@@ -692,21 +692,21 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           data-testid="confirmation-card"
           role="region"
           aria-label="Reminder confirmation"
-          className="chunky-card p-5 space-y-4 border-[#1D4ED8]"
+          className="chunky-card p-5 space-y-4 border-[#1D4ED8] dark:border-[#3B82F6]"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#1D4ED8] font-black">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#1D4ED8] dark:text-[#60A5FA] font-black">
                 <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Reminder set</span>
                 {currentConfirmed.source === 'gemini' && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] px-2.5 py-0.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] px-2.5 py-0.5">
                     <Sparkles className="w-3 h-3" aria-hidden="true" />
                     Smart time
                   </span>
                 )}
               </div>
-              <h2 className="text-xl font-black text-slate-900 break-words">
+              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 break-words">
                 {currentConfirmed.title}
               </h2>
             </div>
@@ -715,18 +715,18 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               type="button"
               onClick={() => onDeleteReminder(currentConfirmed.id)}
               aria-label={`Remove '${currentConfirmed.title}'`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-[#E3EDFF]/60 transition shrink-0"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[#E3EDFF]/60 dark:hover:bg-[#192642] transition shrink-0"
             >
               <Trash2 className="w-4 h-4" strokeWidth={2.2} />
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-sm bg-[#E3EDFF]/65 rounded-[14px] px-4 py-3 border-2 border-[#DCE6F8]">
-            <Clock className="w-4 h-4 text-[#1D4ED8] shrink-0" strokeWidth={2.2} aria-hidden="true" />
-            <span className="tabular-nums font-black text-[#1D4ED8]">
+          <div className="flex flex-wrap items-center gap-2 text-sm bg-[#E3EDFF]/65 dark:bg-[#192642] rounded-[14px] px-4 py-3 border-2 border-[#DCE6F8] dark:border-[#2A3E66]">
+            <Clock className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+            <span className="tabular-nums font-black text-[#1D4ED8] dark:text-[#93C5FD]">
               {formatExactTime(currentConfirmed.dueAtMs)}
             </span>
-            <span className="text-xs font-bold text-slate-600 tabular-nums">
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
               ({new Date(currentConfirmed.dueAtMs).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} at{' '}
               {formatClockTime(currentConfirmed.dueAtMs)})
             </span>
@@ -781,7 +781,10 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
 
           {editingTime && (
             <div className="pt-1">
-              <label htmlFor="edit-confirm-time" className="block text-xs font-extrabold text-slate-600 mb-1.5">
+              <label
+                htmlFor="edit-confirm-time"
+                className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1.5"
+              >
                 Pick a date and time
               </label>
               <input
@@ -794,15 +797,15 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                     onSetDueAt(currentConfirmed.id, parsed);
                   }
                 }}
-                className="w-full min-h-[48px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900"
+                className="companion-input w-full min-h-[48px] rounded-[14px] px-3.5 py-2 text-sm font-bold"
               />
             </div>
           )}
 
           {/* Optional quick file into Brain Dump */}
-          <div className="pt-2 border-t border-[#DCE6F8] space-y-2">
-            <p className="text-[11px] font-extrabold text-slate-600 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#1D4ED8]" strokeWidth={2.2} aria-hidden="true" />
+          <div className="pt-2.5 border-t border-[#DCE6F8] dark:border-[#243558] space-y-2">
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" strokeWidth={2.2} aria-hidden="true" />
               <span>Also save to Brain Dump:</span>
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -812,7 +815,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   playSound('pop');
                   onSaveReminderToBrainDump(currentConfirmed.title, 'unsorted');
                 }}
-                className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] hover:border-[#1D4ED8] hover:text-[#1D4ED8] px-3 text-xs font-black text-slate-700 transition"
+                className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#243558] hover:border-[#1D4ED8] dark:hover:border-[#60A5FA] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] px-3 text-xs font-extrabold text-slate-700 dark:text-slate-200 transition"
               >
                 Unsorted
               </button>
@@ -824,7 +827,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                     playSound('pop');
                     onSaveReminderToBrainDump(currentConfirmed.title, card.id);
                   }}
-                  className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] hover:border-[#1D4ED8] hover:text-[#1D4ED8] px-3 text-xs font-black text-slate-700 transition"
+                  className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#243558] hover:border-[#1D4ED8] dark:hover:border-[#60A5FA] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] px-3 text-xs font-extrabold text-slate-700 dark:text-slate-200 transition"
                 >
                   {card.shortLabel}
                 </button>
@@ -843,14 +846,16 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
             playSound('pop');
             onOpenWeekView();
           }}
-          className="chunky-card w-full text-left p-5 flex items-center justify-between gap-4 border-[#93C5FD] bg-white transition active:translate-y-[2px]"
+          className="chunky-card w-full text-left p-5 flex items-center justify-between gap-4 border-[#93C5FD] dark:border-[#2E4F8A] transition active:translate-y-[2px]"
         >
-          <div className="space-y-0.5 min-w-0">
+          <div className="space-y-1 min-w-0">
             <span className="inline-flex items-center rounded-full bg-[#1D4ED8] text-white px-2.5 py-0.5 text-[11px] font-black uppercase tracking-[0.06em]">
               Sunday Rest Day
             </span>
-            <h2 className="text-lg font-black text-slate-900 pt-1">Reset your week</h2>
-            <p className="text-xs font-bold text-slate-600">
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100 pt-0.5">
+              Reset your week
+            </h2>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
               Streaks stay safe today. Reflect, clear your brain dump, and set week goals.
             </p>
           </div>
@@ -877,8 +882,10 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               />
             </div>
             <p
-              className={`text-[11px] font-black uppercase tracking-[0.08em] ${
-                nextUp?.isOverdue ? 'text-[#C2410C]' : 'text-[#1D4ED8]'
+              className={`text-xs font-black uppercase tracking-[0.06em] ${
+                nextUp?.isOverdue
+                  ? 'text-[#C2410C] dark:text-[#FDBA74]'
+                  : 'text-[#1D4ED8] dark:text-[#60A5FA]'
               }`}
             >
               Next up
@@ -891,7 +898,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               playSound('pop');
               onOpenToday();
             }}
-            className="min-h-[44px] inline-flex items-center gap-1 text-xs font-black text-[#1D4ED8] hover:text-[#2563EB] shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-1 text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA] hover:text-[#2563EB] dark:hover:text-[#93C5FD] shrink-0"
           >
             <span>See Today</span>
             <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
@@ -902,9 +909,17 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           <div className="space-y-3.5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
-                <h2 className="text-xl font-black text-slate-900 break-words">{nextUp.title}</h2>
+                <h2 className="text-xl font-black text-slate-900 dark:text-slate-100 break-words">
+                  {nextUp.title}
+                </h2>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold tabular-nums">
-                  <span className={nextUp.isOverdue ? 'text-[#C2410C]' : 'text-slate-600'}>
+                  <span
+                    className={
+                      nextUp.isOverdue
+                        ? 'text-[#C2410C] dark:text-[#FDBA74]'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }
+                  >
                     {nextUp.timeLabel}
                   </span>
                   {nextUp.overdueLabel && (
@@ -913,7 +928,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                     </span>
                   )}
                   {nextUp.isSnoozedFuture && nextUp.snoozedUntilMs && (
-                    <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 font-black">
+                    <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 font-black">
                       Snoozed until {formatClockTime(nextUp.snoozedUntilMs)}
                     </span>
                   )}
@@ -925,7 +940,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   type="button"
                   onClick={() => onDeleteReminder(nextUp.reminder!.id)}
                   aria-label={`Delete '${nextUp.title}'`}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-white/80 shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/80 dark:hover:bg-[#192642] shrink-0 transition"
                 >
                   <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                 </button>
@@ -966,7 +981,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm font-bold text-slate-600">
+            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
               All clear right now — tap the white microphone above or type a new note.
             </p>
             <button
@@ -997,20 +1012,22 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
             playSound('pop');
             onOpenWeekView();
           }}
-          className="chunky-card px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:border-[#93C5FD] transition active:translate-y-[2px]"
+          className="chunky-card px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:border-[#93C5FD] dark:hover:border-[#3B82F6] transition active:translate-y-[2px]"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-[12px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-[12px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <CalendarDays className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-black text-slate-900 truncate tabular-nums">
+              <p className="text-xs font-black text-slate-900 dark:text-slate-100 truncate tabular-nums">
                 Week · {weekProgress.done}/{weekProgress.total} done
               </p>
-              <p className="text-[11px] font-bold text-[#1D4ED8]">Open Today → Week</p>
+              <p className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#60A5FA]">
+                Open Today → Week
+              </p>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+          <ArrowRight className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" aria-hidden="true" />
         </button>
 
         <button
@@ -1021,20 +1038,22 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
             playSound('pop');
             onOpenMonthView();
           }}
-          className="chunky-card px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:border-[#93C5FD] transition active:translate-y-[2px]"
+          className="chunky-card px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:border-[#93C5FD] dark:hover:border-[#3B82F6] transition active:translate-y-[2px]"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-[12px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-[12px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <Calendar className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-black text-slate-900 truncate tabular-nums">
+              <p className="text-xs font-black text-slate-900 dark:text-slate-100 truncate tabular-nums">
                 Month · {monthProgress.done}/{monthProgress.total} done
               </p>
-              <p className="text-[11px] font-bold text-[#1D4ED8]">Open Today → Month</p>
+              <p className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#60A5FA]">
+                Open Today → Month
+              </p>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+          <ArrowRight className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" aria-hidden="true" />
         </button>
       </div>
 
@@ -1043,7 +1062,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-12 h-12 rounded-[14px] bg-[#FFF7ED] border-2 border-[#FED7AA] flex items-center justify-center shrink-0 ${
+              className={`w-12 h-12 rounded-[14px] bg-[#FFF7ED] dark:bg-[#2B190E] border-2 border-[#FED7AA] dark:border-[#7C3A16] flex items-center justify-center shrink-0 ${
                 animateFlame ? 'animate-flame-sparkle' : ''
               }`}
               aria-hidden="true"
@@ -1051,14 +1070,14 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               <span className="text-2xl leading-none select-none">🔥</span>
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#C2410C]">
+              <p className="text-xs font-black uppercase tracking-[0.06em] text-[#C2410C] dark:text-[#FDBA74]">
                 Your streak
               </p>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <p className="text-2xl font-black text-slate-900 tabular-nums whitespace-nowrap">
+                <p className="text-2xl font-black text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap">
                   {streakOverview.current} {streakOverview.current === 1 ? 'day' : 'days'}
                 </p>
-                <span className="text-xs font-extrabold text-slate-600 tabular-nums whitespace-nowrap">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
                   Best: {streakOverview.best}d
                 </span>
               </div>
@@ -1071,7 +1090,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               playSound('pop');
               onOpenRoutines();
             }}
-            className="min-h-[44px] px-2.5 rounded-[14px] text-xs font-black text-[#1D4ED8] hover:bg-[#E3EDFF]/70 inline-flex items-center gap-1 transition shrink-0 whitespace-nowrap"
+            className="min-h-[44px] px-2.5 rounded-[14px] text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#E3EDFF]/70 dark:hover:bg-[#192642] inline-flex items-center gap-1 transition shrink-0 whitespace-nowrap"
           >
             <span>12-week history</span>
             <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
@@ -1089,12 +1108,12 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   dot.state === 'done'
                     ? 'bg-[#15803D] border-2 border-[#166534] text-white'
                     : dot.state === 'rest'
-                    ? 'bg-[#F4F8FF] border-2 border-dashed border-[#93C5FD] text-[#1D4ED8]'
+                    ? 'bg-[#F4F8FF] dark:bg-[#192642] border-2 border-dashed border-[#93C5FD] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#60A5FA]'
                     : dot.state === 'missed'
-                    ? 'bg-[#FFF7ED] border-2 border-[#FDBA74] text-[#C2410C]'
+                    ? 'bg-[#FFF7ED] dark:bg-[#2B190E] border-2 border-[#FDBA74] dark:border-[#9A3412] text-[#C2410C] dark:text-[#FDBA74]'
                     : dot.isToday
-                    ? 'bg-[#E3EDFF] border-2 border-[#1D4ED8] text-[#1D4ED8]'
-                    : 'bg-[#F4F8FF] border-2 border-[#DCE6F8] text-slate-600'
+                    ? 'bg-[#E3EDFF] dark:bg-[#1E335C] border-2 border-[#1D4ED8] dark:border-[#60A5FA] text-[#1D4ED8] dark:text-[#93C5FD]'
+                    : 'bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#243558] text-slate-600 dark:text-slate-400'
                 }`}
               >
                 {dot.state === 'done' ? (
@@ -1105,7 +1124,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                   dot.dayInitial
                 )}
               </span>
-              <span className="text-[11px] font-extrabold text-slate-600">
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                 {dot.state === 'rest' ? 'Rest' : dot.dayShort}
               </span>
             </div>

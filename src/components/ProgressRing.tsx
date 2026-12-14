@@ -33,7 +33,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="#DBEAFE"
+          stroke="var(--ring-track)"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -41,12 +41,14 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={allDone ? '#15803D' : '#1D4ED8'}
+          stroke="currentColor"
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset,stroke] duration-500 ease-out"
+          className={`transition-[stroke-dashoffset,color] duration-500 ease-out ${
+            allDone ? 'text-[#15803D] dark:text-[#22C55E]' : 'text-[#1D4ED8] dark:text-[#3B82F6]'
+          }`}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -54,7 +56,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           className={`${
             labelMode === 'fraction' ? 'text-[11px]' : 'text-lg'
           } font-black tabular-nums leading-none ${
-            allDone ? 'text-[#15803D]' : 'text-[#1D4ED8]'
+            allDone ? 'text-[#15803D] dark:text-[#4ADE80]' : 'text-[#1D4ED8] dark:text-[#60A5FA]'
           }`}
         >
           {labelMode === 'fraction'

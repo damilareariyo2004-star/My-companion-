@@ -154,7 +154,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   return (
     <div
       data-testid="onboarding-flow"
-      className="min-h-[100dvh] bg-gradient-to-b from-[#FFFFFF] via-[#F4F8FF] to-[#E8F0FE] text-slate-900 flex flex-col items-center justify-center px-4 py-7 sm:py-10"
+      className="min-h-[100dvh] bg-gradient-to-b from-[#FFFFFF] via-[#F4F8FF] to-[#E8F0FE] dark:from-[#0B1220] dark:via-[#0F172A] dark:to-[#131D33] text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center px-4 py-7 sm:py-10"
     >
       <div className="w-full max-w-lg space-y-5">
         {/* Progress & Step Header */}
@@ -162,10 +162,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <MascotAvatar mood="bouncing" tone="blue-on-white" className="w-11 h-11 shrink-0" />
             <div className="min-w-0">
-              <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8]">
+              <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
                 Step {step} of 3
               </p>
-              <h1 className="text-xl font-black text-slate-900 truncate">{stepHeading}</h1>
+              <h1 className="text-xl font-black text-slate-900 dark:text-slate-100 truncate">{stepHeading}</h1>
             </div>
           </div>
 
@@ -175,10 +175,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 key={idx}
                 className={`h-2.5 rounded-full transition-all duration-300 ${
                   step === idx
-                    ? 'w-7 bg-[#1D4ED8]'
+                    ? 'w-7 bg-[#1D4ED8] dark:bg-[#60A5FA]'
                     : step > idx
-                    ? 'w-2.5 bg-[#60A5FA]'
-                    : 'w-2.5 bg-[#DCE6F8]'
+                    ? 'w-2.5 bg-[#60A5FA] dark:bg-[#3B82F6]'
+                    : 'w-2.5 bg-[#DCE6F8] dark:bg-[#243558]'
                 }`}
               />
             ))}
@@ -193,17 +193,17 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               initial={{ opacity: 0, x: 14 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -14 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="chunky-card p-6 space-y-5"
             >
-              <p className="text-sm font-bold text-slate-600 leading-relaxed">
-                Hey there — I&apos;m <strong className="text-[#1D4ED8]">Dot</strong>, your personal assistant. What should I call you?
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+                Hey there — I&apos;m <strong className="text-[#1D4ED8] dark:text-[#93C5FD]">Dot</strong>, your personal assistant. What should I call you?
               </p>
 
               <div className="space-y-1.5">
                 <label
                   htmlFor="onboarding-name"
-                  className="block text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8]"
+                  className="block text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]"
                 >
                   Your preferred name
                 </label>
@@ -215,12 +215,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   value={preferredName}
                   onChange={(e) => setPreferredName(e.target.value)}
                   placeholder="First name or nickname"
-                  className="w-full min-h-[50px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-4 py-2.5 text-base font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                  className="companion-input w-full min-h-[50px] px-4 py-2.5 text-base font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
                 />
               </div>
 
               <div className="space-y-2">
-                <span className="block text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8]">
+                <span className="block text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
                   Pronouns (optional)
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -237,7 +237,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         className={`min-h-[44px] rounded-[14px] border-2 px-3 text-xs font-black transition ${
                           selected
                             ? 'bg-[#1D4ED8] border-[#1E40AF] text-white shadow-[0_3px_0_#1E3A8A]'
-                            : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                            : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                         }`}
                       >
                         {opt}
@@ -269,10 +269,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               initial={{ opacity: 0, x: 14 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -14 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="chunky-card p-6 space-y-5"
             >
-              <p className="text-sm font-bold text-slate-600 leading-relaxed">
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
                 Pick as many as you like{preferredName.trim() ? `, ${preferredName.trim().split(/\s+/)[0]}` : ''}. Dot will tailor suggestions around them.
               </p>
 
@@ -290,12 +290,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       className={`min-h-[54px] rounded-[16px] border-2 px-3.5 py-2.5 flex items-center gap-2.5 text-left transition ${
                         active
                           ? 'bg-[#1D4ED8] border-[#1E40AF] text-white shadow-[0_3px_0_#1E3A8A]'
-                          : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-800 hover:bg-[#E3EDFF]'
+                          : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-800 dark:text-slate-100 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                       }`}
                     >
                       <span
                         className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 ${
-                          active ? 'bg-white/20 text-white' : 'bg-white text-[#1D4ED8]'
+                          active ? 'bg-white/20 text-white' : 'bg-white dark:bg-[#131D33] text-[#1D4ED8] dark:text-[#93C5FD]'
                         }`}
                       >
                         <Icon className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
@@ -331,9 +331,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     playUiSound('chip');
                     setShowCustomInput((v) => !v);
                   }}
-                  className="min-h-[54px] rounded-[16px] border-2 border-dashed border-[#93C5FD] bg-white px-3.5 py-2.5 flex items-center gap-2.5 text-left text-[#1D4ED8] hover:bg-[#F4F8FF] transition"
+                  className="min-h-[54px] rounded-[16px] border-2 border-dashed border-[#93C5FD] dark:border-[#3B82F6]/50 bg-white dark:bg-[#131D33] px-3.5 py-2.5 flex items-center gap-2.5 text-left text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#F4F8FF] dark:hover:bg-[#192642] transition"
                 >
-                  <span className="w-8 h-8 rounded-[10px] bg-[#E3EDFF] flex items-center justify-center shrink-0">
+                  <span className="w-8 h-8 rounded-[10px] bg-[#E3EDFF] dark:bg-[#1E325C] flex items-center justify-center shrink-0">
                     <Plus className="w-4 h-4" strokeWidth={2.4} aria-hidden="true" />
                   </span>
                   <span className="text-xs font-black">Custom</span>
@@ -355,7 +355,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       }
                     }}
                     placeholder="Type a custom focus..."
-                    className="flex-1 min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 text-sm font-bold text-slate-900 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                    className="companion-input flex-1 min-h-[44px] px-3.5 text-sm font-bold"
                   />
                   <button
                     type="button"
@@ -402,12 +402,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               initial={{ opacity: 0, x: 14 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -14 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="chunky-card p-6 space-y-5"
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8]">
+                  <span className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
                     Dot&apos;s Voice
                   </span>
                   <button
@@ -424,11 +424,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     }`}
                   >
                     {playbackStatus === 'loading' ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8]" aria-hidden="true" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#1D4ED8] dark:text-[#93C5FD]" aria-hidden="true" />
                     ) : (
                       <Volume2
                         className={`w-4 h-4 ${
-                          playbackStatus === 'playing' ? 'text-white animate-pulse' : 'text-[#1D4ED8]'
+                          playbackStatus === 'playing' ? 'text-white animate-pulse' : 'text-[#1D4ED8] dark:text-[#93C5FD]'
                         }`}
                         strokeWidth={2.2}
                         aria-hidden="true"
@@ -454,13 +454,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         className={`min-h-[62px] rounded-[16px] border-2 p-3.5 text-left transition ${
                           active
                             ? 'bg-[#1D4ED8] border-[#1E40AF] text-white shadow-[0_3px_0_#1E3A8A]'
-                            : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-800 hover:bg-[#E3EDFF]'
+                            : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-800 dark:text-slate-100 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                         }`}
                       >
                         <p className="text-sm font-black capitalize">{g} voice</p>
                         <p
                           className={`text-[11px] font-bold ${
-                            active ? 'text-[#DBEAFE]' : 'text-slate-600'
+                            active ? 'text-[#DBEAFE]' : 'text-slate-600 dark:text-slate-300'
                           }`}
                         >
                           {g === 'female' ? 'Warm & expressive' : 'Calm & grounded'}
@@ -472,7 +472,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </div>
 
               <div className="space-y-2.5">
-                <span className="block text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8]">
+                <span className="block text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
                   Dot&apos;s Vibe
                 </span>
                 <div className="space-y-2">
@@ -489,19 +489,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         }}
                         className={`w-full min-h-[52px] rounded-[16px] border-2 px-4 py-2.5 flex items-center justify-between gap-3 text-left transition ${
                           active
-                            ? 'bg-[#E3EDFF] border-[#1D4ED8] text-[#172554]'
-                            : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-800 hover:bg-[#E3EDFF]/50'
+                            ? 'bg-[#E3EDFF] dark:bg-[#1E325C] border-[#1D4ED8] dark:border-[#60A5FA] text-slate-900 dark:text-white'
+                            : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-800 dark:text-slate-100 hover:bg-[#E3EDFF]/50 dark:hover:bg-[#1E325C]/60'
                         }`}
                       >
                         <div>
                           <p className="text-sm font-black">{t.label}</p>
-                          <p className="text-xs font-bold text-slate-600">{t.desc}</p>
+                          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">{t.desc}</p>
                         </div>
                         <span
                           className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${
                             active
                               ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                              : 'bg-white border-[#93C5FD] text-transparent'
+                              : 'bg-white dark:bg-[#131D33] border-[#93C5FD] dark:border-[#3B82F6]/50 text-transparent'
                           }`}
                         >
                           <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />

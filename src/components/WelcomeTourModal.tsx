@@ -68,7 +68,7 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({ open, onFini
   return (
     <div
       data-testid="welcome-tour-modal"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 dark:bg-black/70 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="welcome-tour-title"
@@ -76,18 +76,18 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({ open, onFini
       <motion.div
         initial={{ opacity: 0, y: 24, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
         className="chunky-card w-full max-w-md p-6 space-y-6 overflow-hidden"
       >
         <div className="flex items-center justify-between">
-          <span className="rounded-full bg-[#E3EDFF] px-3.5 py-1 text-xs font-black text-[#1D4ED8]">
+          <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] px-3.5 py-1 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
             Welcome · {current.step} of {STEPS.length}
           </span>
           <button
             type="button"
             onClick={handleClose}
             aria-label="Skip welcome tour"
-            className="min-h-[44px] px-3.5 rounded-[14px] text-sm font-extrabold text-slate-600 hover:text-slate-900 hover:bg-[#E3EDFF] inline-flex items-center gap-1 transition"
+            className="min-h-[44px] px-3.5 rounded-[14px] text-sm font-extrabold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C] inline-flex items-center gap-1 transition"
           >
             <span>Skip</span>
             <X className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
@@ -108,21 +108,21 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({ open, onFini
             initial={{ opacity: 0, x: 26 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -26 }}
-            transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-5 text-center cursor-grab active:cursor-grabbing select-none touch-pan-y"
           >
-            <div className="mx-auto w-32 h-32 rounded-[18px] bg-[#E3EDFF] border-2 border-[#DCE6F8] flex items-center justify-center">
+            <div className="mx-auto w-32 h-32 rounded-[18px] bg-[#E3EDFF] dark:bg-[#1E325C] border-2 border-[#DCE6F8] dark:border-[#2A3E66] flex items-center justify-center">
               <MascotAvatar mood={current.mood} tone="blue-on-white" className="w-24 h-24" />
             </div>
 
             <div className="space-y-2.5 px-1">
               <h2
                 id="welcome-tour-title"
-                className="text-2xl sm:text-[26px] font-black text-slate-900 leading-tight text-balance"
+                className="text-2xl sm:text-[26px] font-black text-slate-900 dark:text-slate-100 leading-tight text-balance"
               >
                 {current.headline}
               </h2>
-              <p className="text-sm font-bold text-slate-600 leading-relaxed">{current.body}</p>
+              <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">{current.body}</p>
             </div>
           </motion.div>
         </AnimatePresence>
@@ -144,7 +144,9 @@ export const WelcomeTourModal: React.FC<WelcomeTourModalProps> = ({ open, onFini
             >
               <span
                 className={`h-2.5 rounded-full transition-all duration-300 ${
-                  idx === stepIndex ? 'w-8 bg-[#1D4ED8]' : 'w-2.5 bg-[#DCE6F8]'
+                  idx === stepIndex
+                    ? 'w-8 bg-[#1D4ED8] dark:bg-[#60A5FA]'
+                    : 'w-2.5 bg-[#DCE6F8] dark:bg-[#243558]'
                 }`}
               />
             </button>

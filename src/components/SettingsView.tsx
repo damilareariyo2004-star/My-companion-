@@ -15,6 +15,8 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Monitor,
+  Moon,
   MoonStar,
   ShieldCheck,
   Smartphone,
@@ -26,6 +28,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { AuthErrorInfo } from '../utils/authErrors';
+import type { ThemeMode } from '../hooks/useTheme';
 import type {
   DotTone,
   DotVoiceGender,
@@ -52,6 +55,8 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
   preferences: UserPreferences;
+  themeMode: ThemeMode;
+  onChangeThemeMode: (mode: ThemeMode) => void;
   reminders: ReminderItem[];
   routines: RoutineItem[];
   routineLogs: RoutineLogItem[];
@@ -85,6 +90,11 @@ const DOT_TONE_OPTIONS: Array<{ id: DotTone; label: string }> = [
   { id: 'focused', label: 'Focused' },
   { id: 'direct', label: 'Direct' },
 ];
+const THEME_OPTIONS: Array<{ id: ThemeMode; label: string; Icon: React.FC<{ className?: string; strokeWidth?: number }> }> = [
+  { id: 'light', label: 'Light', Icon: Sun },
+  { id: 'dark', label: 'Dark', Icon: Moon },
+  { id: 'system', label: 'System', Icon: Monitor },
+];
 
 const ToggleSwitch: React.FC<{
   checked: boolean;
@@ -99,13 +109,13 @@ const ToggleSwitch: React.FC<{
     aria-label={label}
     data-testid={testId}
     onClick={() => onChange(!checked)}
-    className={`relative inline-flex items-center min-h-[44px] py-1 shrink-0`}
+    className="relative inline-flex items-center min-h-[44px] py-1 shrink-0"
   >
     <span
       className={`relative inline-flex items-center h-9 w-16 rounded-full border-2 transition-colors duration-200 p-1 ${
         checked
-          ? 'bg-[#1D4ED8] border-[#1E40AF]'
-          : 'bg-slate-200 border-slate-300'
+          ? 'bg-[#1D4ED8] dark:bg-[#2563EB] border-[#1E40AF] dark:border-[#3B82F6]'
+          : 'bg-slate-200 dark:bg-[#243558] border-slate-300 dark:border-[#334873]'
       }`}
     >
       <span
@@ -119,6 +129,8 @@ const ToggleSwitch: React.FC<{
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   preferences,
+  themeMode,
+  onChangeThemeMode,
   reminders,
   routines,
   routineLogs,
@@ -246,7 +258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <section aria-label="Settings" data-testid="settings-screen" className="space-y-5">
+    <section aria-label="Settings" data-testid="settings-screen" className="space-y-6">
       {/* Header with Back Arrow & Help */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
@@ -262,13 +274,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <ArrowLeft className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
           </button>
-          <div className="space-y-0.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8]">
+          <div className="space-y-1">
+            <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
               Preferences &amp; Alerts
             </p>
-            <h1 className="text-3xl font-black tracking-tight text-slate-900">Settings</h1>
-            <p className="text-sm font-bold text-slate-600">
-              Manage alerts, sounds, rest days, backup, and phone install.
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100">
+              Settings
+            </h1>
+            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+              Manage appearance, alerts, sounds, rest days, backup, and phone install.
             </p>
           </div>
         </div>
@@ -286,33 +300,93 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </button>
       </div>
 
+      {/* SECTION 0A: APPEARANCE */}
+      <div data-testid="settings-appearance-section" className="space-y-2.5">
+        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
+          Appearance
+        </p>
+
+        <div className="chunky-card p-5 space-y-3.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
+              {themeMode === 'dark' ? (
+                <Moon className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
+              ) : themeMode === 'system' ? (
+                <Monitor className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <Sun className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Theme</h2>
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                Choose Light, Dark, or follow your device setting
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {THEME_OPTIONS.map(({ id, label, Icon }) => {
+              const active = themeMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`settings-theme-${id}`}
+                  aria-pressed={active}
+                  onClick={() => {
+                    playUiSound('chip');
+                    onChangeThemeMode(id);
+                  }}
+                  className={`min-h-[44px] rounded-[14px] border-2 px-3 text-xs font-black flex items-center justify-center gap-1.5 transition ${
+                    active
+                      ? 'bg-[#1D4ED8] border-[#1E40AF] text-white shadow-xs'
+                      : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       {/* SECTION 0: PERSONALIZATION & DOT'S VOICE */}
-      <div data-testid="settings-personalization-section" className="space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+      <div data-testid="settings-personalization-section" className="space-y-2.5">
+        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
           Personalization &amp; Dot’s Voice
         </p>
 
         <div className="chunky-card p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <UserRound className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-base font-black text-slate-900">Your profile for Dot</h2>
-                <p className="text-xs font-bold text-slate-600">
+                <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                  Your profile for Dot
+                </h2>
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                   How Dot addresses you, remembers your goals, and speaks aloud
                 </p>
               </div>
             </div>
             {profileSavedNote && (
-              <span className="text-xs font-black text-[#15803D] shrink-0">Saved</span>
+              <span className="text-xs font-black text-[#15803D] dark:text-[#86EFAC] shrink-0">
+                Saved
+              </span>
             )}
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <div className="space-y-1.5">
-              <label htmlFor="settings-preferred-name" className="block text-xs font-extrabold text-slate-700">
+              <label
+                htmlFor="settings-preferred-name"
+                className="block text-xs font-extrabold text-slate-700 dark:text-slate-200"
+              >
                 Preferred name
               </label>
               <input
@@ -331,12 +405,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 }}
                 placeholder={user?.displayName?.split(/\s+/)[0] || 'What should Dot call you?'}
-                className="w-full min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="companion-input w-full min-h-[44px] px-3.5 py-2 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-xs font-extrabold text-slate-700">Gender / Pronouns</span>
+              <span className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                Gender / Pronouns
+              </span>
               <div className="flex flex-wrap gap-2">
                 {PRONOUN_OPTIONS.map((opt) => {
                   const active = pronounsDraft === opt;
@@ -354,7 +430,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className={`min-h-[44px] rounded-[14px] border-2 px-3 text-xs font-black transition ${
                         active
                           ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                          : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                          : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                       }`}
                     >
                       {opt}
@@ -365,7 +441,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="settings-daily-focus" className="block text-xs font-extrabold text-slate-700">
+              <label
+                htmlFor="settings-daily-focus"
+                className="block text-xs font-extrabold text-slate-700 dark:text-slate-200"
+              >
                 Main daily focus or goals
               </label>
               <textarea
@@ -384,13 +463,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 }}
                 placeholder="e.g. Stay consistent with routines and finish key priorities calmly"
-                className="w-full rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2.5 text-sm font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="companion-input w-full px-3.5 py-2.5 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
             </div>
 
-            <div className="pt-1 border-t border-[#DCE6F8] space-y-3">
+            <div className="pt-3 border-t border-[#DCE6F8] dark:border-[#243558] space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-slate-700">Dot’s voice</span>
+                <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  Dot’s voice
+                </span>
                 <button
                   type="button"
                   data-testid="settings-preview-voice-btn"
@@ -404,7 +485,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   <Volume2
                     className={`w-4 h-4 ${
-                      playbackStatus === 'playing' ? 'text-white animate-pulse' : 'text-[#1D4ED8]'
+                      playbackStatus === 'playing'
+                        ? 'text-white animate-pulse'
+                        : 'text-[#1D4ED8] dark:text-[#93C5FD]'
                     }`}
                     strokeWidth={2.2}
                     aria-hidden="true"
@@ -435,7 +518,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       className={`min-h-[44px] rounded-[14px] border-2 px-3 text-xs font-black capitalize transition ${
                         active
                           ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                          : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                          : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                       }`}
                     >
                       {g} voice
@@ -445,7 +528,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <span className="block text-xs font-extrabold text-slate-700">Dot’s tone</span>
+                <span className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  Dot’s tone
+                </span>
                 <div className="grid grid-cols-3 gap-2">
                   {DOT_TONE_OPTIONS.map((t) => {
                     const active = (preferences.dotTone ?? 'gentle') === t.id;
@@ -461,7 +546,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         className={`min-h-[44px] rounded-[14px] border-2 px-2 text-xs font-black transition ${
                           active
                             ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                            : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                            : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                         }`}
                       >
                         {t.label}
@@ -473,8 +558,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="flex items-center justify-between gap-3 pt-1">
                 <div>
-                  <p className="text-sm font-black text-slate-900">Mute Dot’s spoken replies</p>
-                  <p className="text-xs font-bold text-slate-600">
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">
+                    Mute Dot’s spoken replies
+                  </p>
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                     {preferences.dotVoiceMuted
                       ? 'Dot replies silently in text'
                       : 'Dot speaks warm replies & confirmations aloud'}
@@ -498,7 +585,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* SECTION A: NOTIFICATIONS */}
       <div data-testid="settings-notifications-section" className="space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+        <p className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
           Notifications
         </p>
 
@@ -512,7 +599,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Bell className="w-5 h-5 text-white" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div className="space-y-1 min-w-0">
-              <h2 className="text-lg font-black">
+              <h2 className="text-lg font-black tracking-tight">
                 {notificationPermission === 'granted'
                   ? 'Phone reminders are on'
                   : 'Turn on phone reminders'}
@@ -530,7 +617,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleEnablePush()}
-                className="chunky-btn w-full bg-white text-[#1D4ED8] border-2 border-[#BFDBFE] shadow-[0_4px_0_#93C5FD] font-black text-sm px-5"
+                className="chunky-btn w-full bg-white dark:bg-[#0F172A] text-[#1D4ED8] dark:text-[#93C5FD] border-2 border-[#BFDBFE] dark:border-[#3B82F6]/50 shadow-[0_4px_0_#93C5FD] dark:shadow-[0_4px_0_#1E3A8A] font-black text-sm px-5"
               >
                 Turn on phone reminders
               </button>
@@ -538,7 +625,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleTestPush()}
-                className="chunky-btn bg-white text-[#1D4ED8] border-2 border-[#BFDBFE] shadow-[0_4px_0_#93C5FD] font-black text-xs px-4"
+                className="chunky-btn bg-white dark:bg-[#0F172A] text-[#1D4ED8] dark:text-[#93C5FD] border-2 border-[#BFDBFE] dark:border-[#3B82F6]/50 shadow-[0_4px_0_#93C5FD] dark:shadow-[0_4px_0_#1E3A8A] font-black text-xs px-4"
               >
                 Send test push
               </button>
@@ -548,7 +635,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {pushFeedback && (
             <p
               role="status"
-              className="text-xs font-extrabold text-[#1D4ED8] bg-white rounded-[14px] px-4 py-2.5"
+              className="text-xs font-extrabold text-[#1D4ED8] dark:text-[#93C5FD] bg-white dark:bg-[#0F172A] rounded-[14px] px-4 py-2.5"
             >
               {pushFeedback}
             </p>
@@ -556,17 +643,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {/* Notifications Card */}
-        <div className="chunky-card divide-y-2 divide-[#DCE6F8]/80 overflow-hidden">
+        <div className="chunky-card divide-y-2 divide-[#DCE6F8]/80 dark:divide-[#243558] overflow-hidden">
           {/* Morning summary + time chips + Preview alert now */}
           <div className="p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                   <Sun className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-base font-black text-slate-900">Morning summary</p>
-                  <p className="text-xs font-extrabold text-[#1D4ED8] tabular-nums">
+                  <p className="text-base font-black text-slate-900 dark:text-slate-100">Morning summary</p>
+                  <p className="text-xs font-extrabold text-[#1D4ED8] dark:text-[#93C5FD] tabular-nums">
                     {morningEnabled
                       ? `Daily at ${formatTimeOfDay12h(preferences.morningBriefingTime)}`
                       : 'Off'}
@@ -585,8 +672,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
             </div>
 
-            <div className={`space-y-2.5 ${morningEnabled ? '' : 'opacity-50 pointer-events-none'}`}>
-              <label htmlFor="briefing-time" className="block text-xs font-extrabold text-slate-600">
+            <div className={`space-y-2.5 transition-opacity ${morningEnabled ? '' : 'opacity-50 pointer-events-none'}`}>
+              <label htmlFor="briefing-time" className="block text-xs font-extrabold text-slate-600 dark:text-slate-300">
                 Choose morning time (5:30, 6:00, 7:00, 8:00)
               </label>
               <div className="flex flex-wrap items-center gap-2">
@@ -618,17 +705,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onUpdateBriefingTime(e.target.value);
                     }
                   }}
-                  className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3 py-2 text-xs font-black text-slate-900"
+                  className="companion-input min-h-[44px] px-3 py-2 text-xs font-black"
                 />
               </div>
             </div>
 
-            <div className="rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] p-3.5 space-y-1">
-              <p className="text-[11px] font-black uppercase tracking-[0.06em] text-[#1D4ED8]">
+            <div className="companion-subcard p-3.5 space-y-1">
+              <p className="text-[11px] font-black uppercase tracking-[0.06em] text-[#1D4ED8] dark:text-[#93C5FD]">
                 Notification preview
               </p>
-              <p className="text-sm font-black text-slate-900">{briefing.title}</p>
-              <p className="text-xs font-bold text-slate-600 leading-relaxed">{briefing.body}</p>
+              <p className="text-sm font-black text-slate-900 dark:text-slate-100">{briefing.title}</p>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">{briefing.body}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
@@ -641,7 +728,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Preview alert now
               </button>
               {briefingSentNote && (
-                <span className="text-xs font-black text-[#15803D]">{briefingSentNote}</span>
+                <span className="text-xs font-black text-[#15803D] dark:text-[#86EFAC]">{briefingSentNote}</span>
               )}
             </div>
           </div>
@@ -650,12 +737,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="px-5 py-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                   <MoonStar className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-sm font-black text-slate-900">Plan tomorrow</p>
-                  <p className="text-xs font-bold text-slate-600 tabular-nums">
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">Plan tomorrow</p>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                     {planTomorrowEnabled
                       ? `Daily at ${formatTimeOfDay12h(planTomorrowTime)}`
                       : 'Off'}
@@ -676,7 +763,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {planTomorrowEnabled && (
               <div className="flex items-center gap-2.5 pl-1">
-                <label htmlFor="plan-tomorrow-time" className="text-xs font-extrabold text-slate-600">
+                <label htmlFor="plan-tomorrow-time" className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
                   Reminder time:
                 </label>
                 <input
@@ -689,7 +776,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onUpdatePlannerSettings({ planTomorrowTime: e.target.value });
                     }
                   }}
-                  className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3 py-1.5 text-sm font-black text-slate-900"
+                  className="companion-input min-h-[44px] px-3 py-1.5 text-sm font-black"
                 />
               </div>
             )}
@@ -698,12 +785,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Sunday reset reminder */}
           <div className="px-5 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <CalendarClock className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div>
-                <p className="text-sm font-black text-slate-900">Sunday reset</p>
-                <p className="text-xs font-bold text-slate-600">
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100">Sunday reset</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Sunday at 6:00 PM · Brain dump &amp; week goals
                 </p>
               </div>
@@ -723,12 +810,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Month goals reminder */}
           <div className="px-5 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <Calendar className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div>
-                <p className="text-sm font-black text-slate-900">Month goals</p>
-                <p className="text-xs font-bold text-slate-600">
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100">Month goals</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   1st of each month at 8:00 AM · Set your month goals
                 </p>
               </div>
@@ -748,12 +835,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Alarm style */}
           <div className="px-5 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <BellRing className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div>
-                <p className="text-sm font-black text-slate-900">Alarm style</p>
-                <p className="text-xs font-bold text-slate-600">
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100">Alarm style</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Looping chime &amp; 3-min repeat alerts for Vital items
                 </p>
               </div>
@@ -778,23 +865,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <Clock className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div>
-                <h2 className="text-base font-black text-slate-900">Next reminders</h2>
-                <p className="text-xs font-bold text-slate-600">
+                <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Next reminders</h2>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Upcoming alerts across Today, Week, Month &amp; Routines
                 </p>
               </div>
             </div>
-            <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-xs font-black tabular-nums">
+            <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-xs font-black tabular-nums">
               {nextReminders.length}
             </span>
           </div>
 
           {nextReminders.length === 0 ? (
-            <p className="rounded-[14px] bg-[#F4F8FF] border-2 border-dashed border-[#DCE6F8] px-4 py-3 text-xs font-bold text-slate-600">
+            <p className="rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-dashed border-[#DCE6F8] dark:border-[#2A3E66] px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
               No scheduled alerts queued yet.
             </p>
           ) : (
@@ -815,20 +902,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 return (
                   <li
                     key={item.id}
-                    className="rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    className="companion-subcard px-3.5 py-2.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-full bg-white border border-[#DCE6F8] text-[#1D4ED8] px-2 py-0.5 text-[10px] font-black">
+                        <span className="rounded-full bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] text-[#1D4ED8] dark:text-[#93C5FD] px-2 py-0.5 text-[11px] font-black">
                           {badgeLabel}
                         </span>
-                        <p className="text-sm font-black text-slate-900 truncate">{item.title}</p>
+                        <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate">{item.title}</p>
                       </div>
-                      <p className="text-[11px] font-bold text-slate-600 truncate">
+                      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
                         {item.subtitle}
                       </p>
                     </div>
-                    <span className="rounded-full bg-[#DBEAFE] text-[#1D4ED8] px-2.5 py-1 text-[11px] font-black tabular-nums shrink-0 whitespace-nowrap">
+                    <span className="rounded-full bg-[#DBEAFE] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-1 text-xs font-black tabular-nums shrink-0 whitespace-nowrap">
                       {item.timeLabel}
                     </span>
                   </li>
@@ -841,15 +928,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* SECTION B: SOUND & FEEL */}
       <div data-testid="settings-sound-section" className="space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+        <p className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
           Sound &amp; Feel
         </p>
 
-        <div className="chunky-card divide-y-2 divide-[#DCE6F8]/80 overflow-hidden">
+        <div className="chunky-card divide-y-2 divide-[#DCE6F8]/80 dark:divide-[#243558] overflow-hidden">
           <div className="px-5 py-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                   {soundEnabled ? (
                     <Volume2 className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
                   ) : (
@@ -857,8 +944,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </div>
                 <div>
-                  <p className="text-sm font-black text-slate-900">UI Sounds</p>
-                  <p className="text-xs font-bold text-slate-600">
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">UI Sounds</p>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {soundEnabled ? 'Tactile tap sounds & completion chimes on' : 'Muted everywhere'}
                   </p>
                 </div>
@@ -877,7 +964,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="space-y-2.5 pl-1">
               <div className="flex items-center justify-between gap-3">
-                <label htmlFor="sound-volume-slider" className="text-xs font-extrabold text-slate-600">
+                <label htmlFor="sound-volume-slider" className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
                   Volume ({Math.round(soundVolume * 100)}%)
                 </label>
                 <button
@@ -902,19 +989,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   const vol = parseFloat(e.target.value);
                   onUpdateSoundSettings({ soundVolume: vol });
                 }}
-                className="w-full h-11 accent-[#1D4ED8] cursor-pointer disabled:opacity-40"
+                className="w-full h-11 accent-[#1D4ED8] dark:accent-[#60A5FA] cursor-pointer disabled:opacity-40"
               />
             </div>
           </div>
 
           <div className="px-5 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <Vibrate className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div>
-                <p className="text-sm font-black text-slate-900">Vibration</p>
-                <p className="text-xs font-bold text-slate-600">
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100">Vibration</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Gentle phone buzz when you finish tasks
                 </p>
               </div>
@@ -936,18 +1023,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* SECTION C: REST DAY */}
       <div data-testid="settings-rest-section" className="space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+        <p className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
           Rest Day
         </p>
 
         <div className="chunky-card px-5 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
               <Coffee className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <p className="text-sm font-black text-slate-900">Sunday rest &amp; reset</p>
-              <p className="text-xs font-bold text-slate-600">
+              <p className="text-sm font-black text-slate-900 dark:text-slate-100">Sunday rest &amp; reset</p>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 Sundays never break routine streaks &amp; show weekly reset
               </p>
             </div>
@@ -967,20 +1054,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* SECTION C2: AI & PRIVACY */}
       <div data-testid="settings-ai-privacy-section" className="space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+        <p className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
           AI &amp; Privacy
         </p>
 
-        <div className="chunky-card divide-y-2 divide-[#DCE6F8]/80 overflow-hidden">
-          <div className="px-5 py-4 space-y-2">
+        <div className="chunky-card divide-y-2 divide-[#DCE6F8]/80 dark:divide-[#243558] overflow-hidden">
+          <div className="px-5 py-4 space-y-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-black text-slate-900">Dot AI plan helper</p>
-                  <p className="text-xs font-bold text-slate-600">
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">Dot AI plan helper</p>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {aiStatus.connected
                       ? 'Gemini parses long voice notes and suggests scopes & reminders.'
                       : 'Using built-in offline smart rules right now.'}
@@ -991,8 +1078,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 data-testid="ai-status-badge"
                 className={`rounded-full px-3 py-1 text-xs font-black shrink-0 ${
                   aiStatus.connected
-                    ? 'bg-[#DCFCE7] text-[#15803D]'
-                    : 'bg-[#FFF7ED] text-[#C2410C] border border-[#FED7AA]'
+                    ? 'bg-[#DCFCE7] dark:bg-[#14532D] text-[#15803D] dark:text-[#86EFAC]'
+                    : 'bg-[#FFF7ED] dark:bg-[#29170F] text-[#C2410C] dark:text-[#FDBA74] border border-[#FED7AA] dark:border-[#7C2D12]'
                 }`}
               >
                 {aiStatus.label}
@@ -1000,22 +1087,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {aiStatus.connected === false && (
-              <p className="rounded-[12px] bg-[#F4F8FF] border border-[#DCE6F8] px-3.5 py-2.5 text-xs font-bold text-slate-700 leading-relaxed">
-                To connect Dot AI, add <code className="font-black text-[#1D4ED8]">GEMINI_API_KEY</code>{' '}
-                in <strong className="text-slate-900">{aiStatus.whereToAdd ?? 'AI Studio → Settings → Secrets'}</strong>{' '}
-                (or <code className="font-black text-[#1D4ED8]">.env</code> locally).
+              <p className="companion-subcard px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
+                To connect Dot AI, add <code className="font-black text-[#1D4ED8] dark:text-[#93C5FD]">GEMINI_API_KEY</code>{' '}
+                in <strong className="text-slate-900 dark:text-slate-100">{aiStatus.whereToAdd ?? 'AI Studio → Settings → Secrets'}</strong>{' '}
+                (or <code className="font-black text-[#1D4ED8] dark:text-[#93C5FD]">.env</code> locally).
               </p>
             )}
           </div>
 
           <div className="px-5 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div>
-                <p className="text-sm font-black text-slate-900">Include gratitude notes in AI</p>
-                <p className="text-xs font-bold text-slate-600">
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100">Include gratitude notes in AI</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {aiAllowGratitude
                     ? 'Allowed if you ever summarize your week with Dot AI.'
                     : 'Off by default — gratitude reflections never leave your phone for AI.'}
@@ -1038,35 +1125,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* SECTION D: ACCOUNT & BACKUP */}
       <div data-testid="settings-account-section" className="space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+        <p className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
           Account &amp; Backup
         </p>
 
         <div className="chunky-card px-5 py-4 space-y-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-black text-slate-900">Cloud account</p>
-                <p className="text-xs font-bold text-slate-600 truncate">
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100">Cloud account</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
                   {user
                     ? 'Synced automatically with your Google account'
                     : 'Sign in with Google to sync automatically'}
                 </p>
               </div>
             </div>
-            {user && <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0" strokeWidth={2.2} aria-hidden="true" />}
+            {user && <CheckCircle2 className="w-5 h-5 text-[#15803D] dark:text-[#86EFAC] shrink-0" strokeWidth={2.2} aria-hidden="true" />}
           </div>
 
           {user ? (
             <div className="space-y-3">
-              <div className="rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-4 py-3">
-                <p className="text-sm font-black text-slate-900 truncate">
+              <div className="companion-subcard px-4 py-3">
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate">
                   {user.displayName || 'Signed in'}
                 </p>
-                <p className="text-xs font-bold text-slate-600 truncate">{user.email}</p>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">{user.email}</p>
               </div>
 
               <div className="flex flex-wrap gap-2.5">
@@ -1076,7 +1163,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     playUiSound('tap');
                     void onSignOut();
                   }}
-                  className="chunky-btn chunky-btn-soft inline-flex items-center gap-2 px-4 text-xs font-black text-slate-700"
+                  className="chunky-btn chunky-btn-soft inline-flex items-center gap-2 px-4 text-xs font-black text-slate-700 dark:text-slate-200"
                 >
                   <LogOut className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
                   <span>Sign out</span>
@@ -1103,10 +1190,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div
                   role="alert"
                   data-testid="settings-auth-error"
-                  className="rounded-[14px] bg-[#FFF7ED] border-2 border-[#FED7AA] p-4 space-y-2.5 text-xs"
+                  className="rounded-[14px] bg-[#FFF7ED] dark:bg-[#29170F] border-2 border-[#FED7AA] dark:border-[#7C2D12] p-4 space-y-2.5 text-xs"
                 >
-                  <p className="font-black text-[#C2410C]">{authErrorInfo.title}</p>
-                  <p className="font-bold text-slate-700 leading-relaxed">{authErrorInfo.message}</p>
+                  <p className="font-black text-[#C2410C] dark:text-[#FDBA74]">{authErrorInfo.title}</p>
+                  <p className="font-semibold text-slate-700 dark:text-slate-200 leading-relaxed">{authErrorInfo.message}</p>
 
                   {authErrorInfo.actionType === 'unauthorized_domain' && authErrorInfo.hostname && (
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -1121,7 +1208,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             });
                           }
                         }}
-                        className="min-h-[40px] rounded-xl bg-white border-2 border-[#FED7AA] px-3 text-xs font-black text-[#C2410C] inline-flex items-center gap-1.5"
+                        className="min-h-[40px] rounded-xl bg-white dark:bg-[#192642] border-2 border-[#FED7AA] dark:border-[#7C2D12] px-3 text-xs font-black text-[#C2410C] dark:text-[#FDBA74] inline-flex items-center gap-1.5"
                       >
                         <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{copiedHost ? 'Copied domain!' : `Copy ${authErrorInfo.hostname}`}</span>
@@ -1160,18 +1247,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* SECTION E: INSTALL ON PHONE */}
       <div data-testid="settings-install-section" className="space-y-3">
-        <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+        <p className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
           Install on Phone
         </p>
 
         <div className="chunky-card px-5 py-4 space-y-3">
           <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
               <Smartphone className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-black text-slate-900">Install Companion on your phone</p>
-              <p className="text-xs font-bold text-slate-600 leading-relaxed">
+              <p className="text-sm font-black text-slate-900 dark:text-slate-100">Install Companion on your phone</p>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
                 Add Companion to your Home Screen on Android or iPhone so it launches fullscreen with instant reminders.
               </p>
             </div>

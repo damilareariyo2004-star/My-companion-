@@ -27,7 +27,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       onClick={() => onComplete()}
       role="status"
       aria-label="Companion loading"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#DCEBFF] via-[#EFF6FF] to-white px-6 cursor-pointer select-none"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#DCEBFF] via-[#EFF6FF] to-white dark:from-[#0B1220] dark:via-[#0F172A] dark:to-[#131D33] px-6 cursor-pointer select-none"
     >
       <div className="flex flex-col items-center text-center space-y-6">
         <motion.div
@@ -45,10 +45,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
           transition={{ delay: 0.65, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="space-y-1.5"
         >
-          <p className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900">
+          <p className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
             Companion
           </p>
-          <p className="text-base font-extrabold text-[#1D4ED8]">
+          <p className="text-base font-extrabold text-[#1D4ED8] dark:text-[#93C5FD]">
             Catch every moment
           </p>
         </motion.div>

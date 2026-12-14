@@ -146,7 +146,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
       >
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#BFDBFE]">
+            <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#BFDBFE]">
               {weekDateRange}
             </p>
             <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
@@ -157,7 +157,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
             </p>
           </div>
 
-          <div className="bg-white rounded-[18px] p-2 shrink-0 shadow-xs">
+          <div className="bg-white dark:bg-[#131D33] rounded-[18px] p-2 shrink-0 shadow-xs">
             <ProgressRing completed={ringCompleted} total={ringTotal} size={74} strokeWidth={8} />
           </div>
         </div>
@@ -173,10 +173,12 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
               <div
                 key={dot.dateKey}
                 className={`rounded-[12px] py-2 flex flex-col items-center justify-center gap-1 ${
-                  dot.isToday ? 'bg-white text-[#1D4ED8]' : 'text-white'
+                  dot.isToday
+                    ? 'bg-white dark:bg-[#0F172A] text-[#1D4ED8] dark:text-[#60A5FA]'
+                    : 'text-white'
                 }`}
               >
-                <span className="text-[10px] font-black uppercase">{dot.dayShort}</span>
+                <span className="text-[11px] font-black uppercase">{dot.dayShort}</span>
                 <span className="text-xs font-black tabular-nums">{slot?.dayNumber}</span>
                 <span
                   aria-label={`${dot.dayShort}: ${dot.state}`}
@@ -188,7 +190,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                       : dot.state === 'missed'
                       ? 'bg-[#FB923C]'
                       : dot.isToday
-                      ? 'bg-[#1D4ED8]'
+                      ? 'bg-[#1D4ED8] dark:bg-[#60A5FA]'
                       : 'bg-white/35'
                   }`}
                 />
@@ -210,7 +212,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
             {weekWord.trim() && (
               <span
                 data-testid="week-word-saved-pill"
-                className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 text-[11px] font-black"
+                className="rounded-full bg-[#DCFCE7] dark:bg-[#0F291E] text-[#15803D] dark:text-[#4ADE80] px-2.5 py-0.5 text-[11px] font-black"
               >
                 Saved
               </span>
@@ -225,7 +227,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
             onChange={(e) => onUpdateWeekWord(weekKey, e.target.value)}
             placeholder="Pick one anchor word (e.g. Steady)..."
             maxLength={40}
-            className="w-full min-h-[44px] rounded-[12px] bg-white text-slate-900 placeholder:text-slate-500 px-3.5 py-2 text-sm font-black focus:outline-none"
+            className="w-full min-h-[44px] rounded-[12px] bg-white dark:bg-[#0F172A] text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 border-2 border-transparent focus:border-[#93C5FD] px-3.5 py-2 text-sm font-black focus:outline-none transition"
           />
 
           <div className="flex flex-wrap gap-1.5">
@@ -257,16 +259,18 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
       <div data-testid="week-goals-card" className="chunky-card p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <Target className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">Week goals</h2>
-              <p className="text-xs font-bold text-slate-600">Key outcomes for this week</p>
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Week goals</h2>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Key outcomes for this week
+              </p>
             </div>
           </div>
           {currentWeekGoals.length > 0 && (
-            <span className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 text-xs font-black tabular-nums">
+            <span className="rounded-full bg-[#DCFCE7] dark:bg-[#0F291E] text-[#15803D] dark:text-[#4ADE80] px-2.5 py-0.5 text-xs font-black tabular-nums">
               {doneGoalsCount}/{currentWeekGoals.length}
             </span>
           )}
@@ -275,16 +279,16 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
         {/* Week Goals Progress Bar */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs font-black tabular-nums">
-            <span className="text-slate-600">
+            <span className="text-slate-600 dark:text-slate-400">
               {doneGoalsCount} of {currentWeekGoals.length} completed
             </span>
-            <span className="text-[#15803D]">{weekGoalsPct}%</span>
+            <span className="text-[#15803D] dark:text-[#4ADE80]">{weekGoalsPct}%</span>
           </div>
-          <div className="w-full h-3 rounded-full bg-[#E3EDFF] overflow-hidden border border-[#DCE6F8]">
+          <div className="w-full h-3 rounded-full bg-[#E3EDFF] dark:bg-[#192642] overflow-hidden border border-[#DCE6F8] dark:border-[#243558]">
             <div
               data-testid="week-goals-progress-bar"
               style={{ width: `${weekGoalsPct}%` }}
-              className="h-full bg-[#15803D] rounded-full transition-all duration-300"
+              className="h-full bg-[#15803D] dark:bg-[#22C55E] rounded-full transition-all duration-300"
             />
           </div>
         </div>
@@ -296,8 +300,8 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                 key={goal.id}
                 className={`rounded-[14px] border-2 px-3.5 py-2 flex items-center justify-between gap-2.5 transition ${
                   goal.done
-                    ? 'bg-[#DCFCE7]/50 border-[#BBF7D0]'
-                    : 'bg-[#F4F8FF] border-[#DCE6F8]'
+                    ? 'bg-[#DCFCE7]/50 dark:bg-[#0F291E] border-[#BBF7D0] dark:border-[#166534]'
+                    : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558]'
                 }`}
               >
                 <button
@@ -311,14 +315,16 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                     className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
                       goal.done
                         ? 'bg-[#15803D] border-[#166534] text-white'
-                        : 'bg-white border-[#93C5FD]'
+                        : 'bg-white dark:bg-[#131D33] border-[#93C5FD] dark:border-[#3B82F6]'
                     }`}
                   >
                     {goal.done && <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />}
                   </span>
                   <span
-                    className={`text-sm font-black break-words ${
-                      goal.done ? 'line-through text-slate-600' : 'text-slate-900'
+                    className={`text-sm font-extrabold break-words ${
+                      goal.done
+                        ? 'line-through text-slate-600 dark:text-slate-400'
+                        : 'text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     {goal.title}
@@ -333,7 +339,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                       playSound('pop');
                       onCopyToToday(goal.title);
                     }}
-                    className="min-h-[44px] px-2.5 rounded-[12px] bg-[#DBEAFE] text-[#1D4ED8] hover:bg-[#BFDBFE] text-[11px] font-black inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                    className="min-h-[44px] px-2.5 rounded-[12px] bg-[#DBEAFE] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#BFDBFE] dark:hover:bg-[#274378] text-[11px] font-black inline-flex items-center gap-1 shrink-0 whitespace-nowrap transition"
                   >
                     <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                     <span>Do today</span>
@@ -343,7 +349,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                   type="button"
                   onClick={() => onDeleteWeekGoal(goal.id)}
                   aria-label={`Delete week goal '${goal.title}'`}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-white shrink-0"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-[#131D33] shrink-0 transition"
                 >
                   <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                 </button>
@@ -372,7 +378,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
             placeholder="Add a goal for this week..."
             maxLength={160}
             aria-label="Add week goal"
-            className="flex-1 min-w-0 min-h-[46px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-600 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+            className="companion-input flex-1 min-w-0 min-h-[46px] rounded-[14px] px-3.5 py-2 text-sm font-semibold"
           />
           <button
             type="submit"
@@ -389,25 +395,27 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
       <div data-testid="week-reminders-card" className="chunky-card p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <Bell className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">This week’s tasks &amp; targets</h2>
-              <p className="text-xs font-bold text-slate-600">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                This week’s tasks &amp; targets
+              </h2>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Open until Sunday night · Nudges Mon, Wed, Fri, Sat &amp; Sun
               </p>
             </div>
           </div>
           {weekScopedReminders.length > 0 && (
-            <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-xs font-black tabular-nums">
+            <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-xs font-black tabular-nums">
               {weekScopedReminders.filter((r) => r.status === 'done').length}/{weekScopedReminders.length}
             </span>
           )}
         </div>
 
         {weekScopedReminders.length === 0 ? (
-          <p className="rounded-[14px] bg-[#F4F8FF] border-2 border-dashed border-[#DCE6F8] px-4 py-3 text-xs font-bold text-slate-600">
+          <p className="rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-dashed border-[#DCE6F8] dark:border-[#2A3E66] px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
             Speak or type something like “Reach out to 2 people this week” on Home and Dot will place it here.
           </p>
         ) : (
@@ -424,49 +432,55 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                   key={rem.id}
                   data-testid={`week-reminder-${rem.id}`}
                   className={`rounded-[16px] border-2 p-3.5 space-y-2.5 transition ${
-                    isDone ? 'bg-[#DCFCE7]/50 border-[#BBF7D0]' : 'bg-[#F4F8FF] border-[#DCE6F8]'
+                    isDone
+                      ? 'bg-[#DCFCE7]/50 dark:bg-[#0F291E] border-[#BBF7D0] dark:border-[#166534]'
+                      : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
                       <p
                         className={`text-sm font-black break-words ${
-                          isDone ? 'line-through text-slate-600' : 'text-slate-900'
+                          isDone
+                            ? 'line-through text-slate-600 dark:text-slate-400'
+                            : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
                         {rem.title}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black">
-                        <span className="rounded-full bg-white border border-[#DCE6F8] px-2 py-0.5 text-[#1D4ED8]">
+                        <span className="rounded-full bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD]">
                           {formatDueWindowLabel('week', rem.dueWindowEndMs, nowTick)}
                         </span>
                         {isCounted && (
                           <span
                             data-testid={`counted-badge-${rem.id}`}
-                            className="rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[#1D4ED8] tabular-nums"
+                            className="rounded-full bg-[#DBEAFE] dark:bg-[#1E335C] px-2.5 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD] tabular-nums"
                           >
                             {currentCount}/{targetCount}
                           </span>
                         )}
                         {rem.itemType === 'repeating' && (
-                          <span className="rounded-full bg-white border border-[#DCE6F8] px-2 py-0.5 text-[#1D4ED8] inline-flex items-center gap-1">
+                          <span className="rounded-full bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center gap-1">
                             <Repeat className="w-3 h-3" aria-hidden="true" />
                             Auto-resets
                           </span>
                         )}
                         {rem.itemType === 'plan_ahead' && (
-                          <span className="rounded-full bg-[#FFEDD5] px-2 py-0.5 text-[#C2410C]">
+                          <span className="rounded-full bg-[#FFEDD5] dark:bg-[#3A2111] px-2 py-0.5 text-[#C2410C] dark:text-[#FDBA74]">
                             Plan-ahead · {rem.leadDaysBefore ?? 5}d notice
                           </span>
                         )}
                         {snoozedFuture && rem.snoozedUntilMs && (
-                          <span className="rounded-full bg-[#E3EDFF] px-2 py-0.5 text-[#1D4ED8]">
+                          <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] px-2 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD]">
                             Snoozed until {formatClockTime(rem.snoozedUntilMs)}
                           </span>
                         )}
                       </div>
                       {rem.notes && (
-                        <p className="text-xs font-bold text-[#1D4ED8]">{rem.notes}</p>
+                        <p className="text-xs font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
+                          {rem.notes}
+                        </p>
                       )}
                     </div>
 
@@ -474,7 +488,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                       type="button"
                       onClick={() => onDeleteReminder(rem.id)}
                       aria-label={`Delete '${rem.title}'`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-white shrink-0"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-[#131D33] shrink-0 transition"
                     >
                       <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                     </button>
@@ -491,13 +505,13 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                       >
                         <Minus className="w-4 h-4" />
                       </button>
-                      <div className="flex-1 h-3 rounded-full bg-white border border-[#DCE6F8] overflow-hidden">
+                      <div className="flex-1 h-3 rounded-full bg-white dark:bg-[#0F172A] border border-[#DCE6F8] dark:border-[#243558] overflow-hidden">
                         <div
                           style={{
                             width: `${Math.min(100, Math.round((currentCount / targetCount) * 100))}%`,
                           }}
                           className={`h-full rounded-full transition-all ${
-                            isDone ? 'bg-[#15803D]' : 'bg-[#1D4ED8]'
+                            isDone ? 'bg-[#15803D] dark:bg-[#22C55E]' : 'bg-[#1D4ED8] dark:bg-[#3B82F6]'
                           }`}
                         />
                       </div>
@@ -520,7 +534,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                       type="button"
                       onClick={() => onToggleReminderDone(rem.id)}
                       className={`chunky-btn px-3.5 text-xs font-black inline-flex items-center gap-1.5 ${
-                        isDone ? 'chunky-btn-soft text-[#15803D]' : 'chunky-btn-done'
+                        isDone ? 'chunky-btn-soft text-[#15803D] dark:text-[#4ADE80]' : 'chunky-btn-done'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -559,7 +573,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                             itemType: rem.itemType,
                           });
                         }}
-                        className="min-h-[44px] px-3 rounded-[14px] bg-[#DBEAFE] border-2 border-[#93C5FD] text-[#1D4ED8] hover:bg-[#BFDBFE] text-xs font-black inline-flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[44px] px-3 rounded-[14px] bg-[#DBEAFE] dark:bg-[#1E335C] border-2 border-[#93C5FD] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#BFDBFE] dark:hover:bg-[#274378] text-xs font-black inline-flex items-center gap-1 whitespace-nowrap transition"
                       >
                         <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                         <span>Do today</span>
@@ -572,7 +586,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                       onChange={(e) =>
                         onChangeReminderMode(rem.id, e.target.value as ReminderMode)
                       }
-                      className="min-h-[44px] rounded-[14px] border-2 border-[#DCE6F8] bg-white px-2.5 text-xs font-bold text-slate-700"
+                      className="companion-input min-h-[44px] rounded-[14px] px-2.5 text-xs font-bold"
                     >
                       <option value="once">Remind once</option>
                       <option value="daily_until_done">Daily until done</option>
@@ -590,14 +604,14 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
       <div data-testid="week-reflection-card" className="chunky-card p-5 space-y-3">
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <Heart className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
                 What were you grateful for last week?
               </h2>
-              <p className="text-xs font-bold text-slate-600">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Week of {weekDays[0]?.dayShort} {weekDays[0]?.dayNumber}
               </p>
             </div>
@@ -606,7 +620,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
           {weekReflection.trim().length > 0 && (
             <span
               data-testid="gratitude-saved-badge"
-              className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 text-xs font-black shrink-0"
+              className="rounded-full bg-[#DCFCE7] dark:bg-[#0F291E] text-[#15803D] dark:text-[#4ADE80] px-2.5 py-0.5 text-xs font-black shrink-0"
             >
               Saved
             </span>
@@ -619,7 +633,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
           placeholder="Write one person, win, or quiet moment you appreciated..."
           maxLength={1000}
           aria-label="What were you grateful for last week?"
-          className="w-full rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-4 py-3 text-sm font-bold text-slate-900 placeholder:text-slate-600 focus:border-[#1D4ED8] focus:bg-white focus:outline-none leading-relaxed"
+          className="companion-input w-full rounded-[14px] px-4 py-3 text-sm font-semibold leading-relaxed"
         />
       </div>
 
@@ -627,17 +641,19 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
       <div data-testid="sunday-reset-card" className="chunky-card p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <ListChecks className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">Sunday reset checklist</h2>
-              <p className="text-xs font-bold text-slate-600">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                Sunday reset checklist
+              </h2>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Four calm steps to set up your week
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-xs font-black tabular-nums">
+          <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-xs font-black tabular-nums">
             {resetDoneCount}/{SUNDAY_RESET_CHECKLIST_ITEMS.length}
           </span>
         </div>
@@ -655,22 +671,24 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
                   onClick={() => onToggleWeekResetItem(weekKey, item.id)}
                   className={`w-full min-h-[46px] rounded-[14px] border-2 px-3.5 py-2 flex items-center gap-3 text-left transition ${
                     checked
-                      ? 'bg-[#DCFCE7]/50 border-[#BBF7D0]'
-                      : 'bg-[#F4F8FF] border-[#DCE6F8] hover:border-[#93C5FD]'
+                      ? 'bg-[#DCFCE7]/50 dark:bg-[#0F291E] border-[#BBF7D0] dark:border-[#166534]'
+                      : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] hover:border-[#93C5FD] dark:hover:border-[#3B82F6]'
                   }`}
                 >
                   <span
                     className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
                       checked
                         ? 'bg-[#15803D] border-[#166534] text-white'
-                        : 'bg-white border-[#93C5FD]'
+                        : 'bg-white dark:bg-[#131D33] border-[#93C5FD] dark:border-[#3B82F6]'
                     }`}
                   >
                     {checked && <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />}
                   </span>
                   <span
-                    className={`text-sm font-black ${
-                      checked ? 'line-through text-slate-600' : 'text-slate-900'
+                    className={`text-sm font-extrabold ${
+                      checked
+                        ? 'line-through text-slate-600 dark:text-slate-400'
+                        : 'text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     {item.label}
@@ -690,13 +708,15 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
           playSound('pop');
           onOpenBrainDump();
         }}
-        className="w-full min-h-[48px] rounded-[14px] border-2 border-dashed border-[#93C5FD] bg-[#F4F8FF] hover:bg-[#E3EDFF] px-4 py-3 flex items-center justify-between gap-3 text-left transition active:translate-y-[2px]"
+        className="w-full min-h-[48px] rounded-[14px] border-2 border-dashed border-[#93C5FD] dark:border-[#3B82F6] bg-[#F4F8FF] dark:bg-[#131D33] hover:bg-[#E3EDFF] dark:hover:bg-[#192642] px-4 py-3 flex items-center justify-between gap-3 text-left transition active:translate-y-[2px]"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <Layers className="w-4 h-4 text-[#1D4ED8] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+          <Layers className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" strokeWidth={2.2} aria-hidden="true" />
           <div className="min-w-0">
-            <span className="text-sm font-black text-[#1D4ED8]">Open Brain Dump</span>
-            <span className="ml-2 text-xs font-bold text-slate-600 truncate">
+            <span className="text-sm font-black text-[#1D4ED8] dark:text-[#60A5FA]">
+              Open Brain Dump
+            </span>
+            <span className="ml-2 text-xs font-semibold text-slate-600 dark:text-slate-400 truncate">
               {currentWeekTopPriority
                 ? `· Priority: ${currentWeekTopPriority.title}`
                 : currentWeekDumpCount > 0
@@ -705,7 +725,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
             </span>
           </div>
         </div>
-        <ArrowRight className="w-4 h-4 text-[#1D4ED8] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+        <ArrowRight className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA] shrink-0" strokeWidth={2.2} aria-hidden="true" />
       </button>
     </div>
   );

@@ -120,15 +120,15 @@ export function DotConfirmCard({
   return (
     <section
       data-testid="dot-confirm-card"
-      className="chunky-card border-[#93C5FD] bg-white p-4 sm:p-5 space-y-3.5"
+      className="chunky-card border-[#93C5FD] dark:border-[#3B82F6]/45 bg-white dark:bg-[#131D33] p-4 sm:p-5 space-y-3.5"
     >
       {/* Dot Identity Header: Dot avatar + "Dot" + short natural line */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <MascotAvatar mood={hasQuestion ? 'idle' : 'bouncing'} tone="blue-on-white" className="w-11 h-11" />
           <div className="min-w-0">
-            <h2 className="text-base font-black text-[#172554] leading-tight">Dot</h2>
-            <p className="text-xs sm:text-sm font-extrabold text-[#1D4ED8] mt-0.5 break-words">
+            <h2 className="text-base font-black text-slate-900 dark:text-slate-100 leading-tight">Dot</h2>
+            <p className="text-xs sm:text-sm font-extrabold text-[#1D4ED8] dark:text-[#93C5FD] mt-0.5 break-words">
               {headerSubline}
             </p>
           </div>
@@ -137,7 +137,7 @@ export function DotConfirmCard({
           type="button"
           onClick={onDiscard}
           aria-label="Discard draft"
-          className="w-11 h-11 rounded-full border-2 border-[#DCE6F8] text-[#475569] hover:text-[#1D4ED8] flex items-center justify-center shrink-0"
+          className="w-11 h-11 rounded-full border-2 border-[#DCE6F8] dark:border-[#243558] text-slate-600 dark:text-slate-300 hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] flex items-center justify-center shrink-0 transition"
         >
           <X className="w-4 h-4" />
         </button>
@@ -146,19 +146,19 @@ export function DotConfirmCard({
       {/* Block 1: "You said" (raw, collapsed by default) */}
       <div
         data-testid="dot-you-said-block"
-        className="rounded-2xl border-2 border-[#DCE6F8] bg-[#F8FAFF] overflow-hidden"
+        className="companion-subcard overflow-hidden"
       >
         <button
           type="button"
           data-testid="dot-you-said-toggle"
           aria-expanded={showYouSaid}
           onClick={() => setShowYouSaid((v) => !v)}
-          className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EFF6FF]/60 transition"
+          className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#EFF6FF]/60 dark:hover:bg-[#1E325C]/60 transition"
         >
-          <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+          <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
             You said
           </span>
-          <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1D4ED8]">
+          <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1D4ED8] dark:text-[#93C5FD]">
             <span>{showYouSaid ? 'Hide' : 'Show'}</span>
             <ChevronDown
               className={`w-4 h-4 transition-transform duration-150 ${showYouSaid ? 'rotate-180' : ''}`}
@@ -169,7 +169,7 @@ export function DotConfirmCard({
         {showYouSaid && (
           <p
             data-testid="dot-raw-transcript"
-            className="px-3.5 pb-3 pt-0.5 text-xs font-semibold text-slate-600 break-words leading-relaxed"
+            className="px-3.5 pb-3 pt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300 break-words leading-relaxed"
           >
             “{rawTranscript}”
           </p>
@@ -179,17 +179,17 @@ export function DotConfirmCard({
       {/* Block 2: "Dot's version" (editable, with one-tap edit) */}
       <div
         data-testid="dot-version-block"
-        className="rounded-2xl border-2 border-[#93C5FD] bg-[#EFF6FF]/75 p-3.5 space-y-2"
+        className="rounded-2xl border-2 border-[#93C5FD] dark:border-[#3B82F6]/45 bg-[#EFF6FF]/75 dark:bg-[#1E325C]/55 p-3.5 space-y-2"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8]">
+          <span className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8] dark:text-[#93C5FD]">
             Dot&apos;s version
           </span>
           <button
             type="button"
             data-testid="dot-version-edit-btn"
             onClick={() => setIsEditingCleaned((v) => !v)}
-            className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] bg-white text-xs font-black text-[#1D4ED8] inline-flex items-center gap-1.5 hover:bg-[#F8FAFF] transition"
+            className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-white dark:bg-[#131D33] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center gap-1.5 hover:bg-[#F8FAFF] dark:hover:bg-[#192642] transition"
           >
             {isEditingCleaned ? (
               <>
@@ -214,13 +214,13 @@ export function DotConfirmCard({
             value={cleanedTranscript}
             onChange={(e) => onUpdateCleanedTranscript(e.target.value)}
             aria-label="Edit Dot's cleaned version"
-            className="w-full rounded-xl border-2 border-[#2563EB] bg-white px-3 py-2 text-sm font-bold text-[#172554] outline-none"
+            className="companion-input w-full px-3 py-2 text-sm font-bold"
           />
         ) : (
           <p
             data-testid="dot-cleaned-text"
             onClick={() => setIsEditingCleaned(true)}
-            className="text-base font-black text-[#172554] leading-snug break-words cursor-pointer"
+            className="text-base font-black text-slate-900 dark:text-slate-100 leading-snug break-words cursor-pointer"
           >
             {cleanedTranscript}
           </p>
@@ -231,15 +231,15 @@ export function DotConfirmCard({
       {hasQuestion && (
         <div
           data-testid="dot-clarification-box"
-          className="rounded-2xl border-2 border-[#FDBA74] bg-[#FFF7ED] p-3.5 space-y-2.5"
+          className="rounded-2xl border-2 border-[#FDBA74] dark:border-[#7C2D12] bg-[#FFF7ED] dark:bg-[#29170F] p-3.5 space-y-2.5"
         >
           <div className="flex items-start gap-2">
-            <HelpCircle className="w-4 h-4 text-[#C2410C] shrink-0 mt-0.5" aria-hidden="true" />
+            <HelpCircle className="w-4 h-4 text-[#C2410C] dark:text-[#FDBA74] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-0.5">
-              <p className="text-[11px] font-black uppercase tracking-wider text-[#C2410C]">
+              <p className="text-[11px] font-black uppercase tracking-wider text-[#C2410C] dark:text-[#FDBA74]">
                 Quick check from Dot
               </p>
-              <p className="text-sm font-extrabold text-slate-900">{clarificationQuestion}</p>
+              <p className="text-sm font-extrabold text-slate-900 dark:text-slate-100">{clarificationQuestion}</p>
             </div>
           </div>
           {Array.isArray(suggestedOptions) && suggestedOptions.length > 0 && onApplyClarificationOption && (
@@ -249,7 +249,7 @@ export function DotConfirmCard({
                   key={opt}
                   type="button"
                   onClick={() => onApplyClarificationOption(opt)}
-                  className="min-h-[44px] px-3.5 rounded-xl border-2 border-[#FDBA74] bg-white text-xs font-black text-[#C2410C] hover:bg-[#FFEDD5] transition"
+                  className="min-h-[44px] px-3.5 rounded-xl border-2 border-[#FDBA74] dark:border-[#7C2D12] bg-white dark:bg-[#192642] text-xs font-black text-[#C2410C] dark:text-[#FDBA74] hover:bg-[#FFEDD5] dark:hover:bg-[#3A2014] transition"
                 >
                   {opt}
                 </button>
@@ -272,10 +272,10 @@ export function DotConfirmCard({
           return (
             <div
               key={item.tempId}
-              className={`rounded-2xl border-2 p-3 transition-colors ${
+              className={`rounded-2xl border-2 p-3.5 transition-colors ${
                 item.selected
-                  ? 'border-[#93C5FD] bg-[#F8FAFF]'
-                  : 'border-[#E2E8F0] bg-[#F8FAFC] opacity-65'
+                  ? 'border-[#93C5FD] dark:border-[#3B82F6]/45 bg-[#F8FAFF] dark:bg-[#192642]'
+                  : 'border-[#E2E8F0] dark:border-[#243558] bg-[#F8FAFC] dark:bg-[#131D33] opacity-65'
               }`}
             >
               <div className="flex items-start justify-between gap-2.5">
@@ -285,21 +285,21 @@ export function DotConfirmCard({
                       type="button"
                       onClick={() => onToggleSelect(item.tempId)}
                       aria-label={`Select ${item.title}`}
-                      className={`mt-0.5 w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                      className={`mt-0.5 w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
                         item.selected
                           ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                          : 'bg-white border-[#93C5FD] text-transparent'
+                          : 'bg-white dark:bg-[#131D33] border-[#93C5FD] dark:border-[#3B82F6]/50 text-transparent'
                       }`}
                     >
                       <Check className="w-4 h-4" />
                     </button>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-extrabold text-[#172554] break-words">
+                    <p className="text-sm font-extrabold text-slate-900 dark:text-slate-100 break-words">
                       {item.title}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-lg bg-[#DBEAFE] px-2 py-0.5 text-[11px] font-black text-[#1D4ED8]">
+                      <span className="rounded-lg bg-[#DBEAFE] dark:bg-[#1E325C] px-2 py-0.5 text-[11px] font-black text-[#1D4ED8] dark:text-[#93C5FD]">
                         {DESTINATION_LABELS[item.destination]}
                         {item.destination === 'brain_dump' && item.brainDumpCategory
                           ? ` · ${
@@ -308,7 +308,7 @@ export function DotConfirmCard({
                             }`
                           : ''}
                       </span>
-                      <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-extrabold text-[#334155]">
+                      <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
                         {TYPE_LABELS[item.itemType]}
                         {item.itemType === 'counted' && item.targetCount
                           ? ` (0/${item.targetCount})`
@@ -320,38 +320,38 @@ export function DotConfirmCard({
                       </span>
 
                       {item.destination === 'today' && todayMode === 'before_time' && (
-                        <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8]">
+                        <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8] dark:text-[#93C5FD]">
                           Before {formatClockTime(item.dueAtMs)} · every{' '}
                           {item.repeatFrequencyMinutes ?? 30} min
                         </span>
                       )}
 
                       {item.destination === 'today' && todayMode === 'anytime' && (
-                        <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-bold text-[#475569]">
+                        <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                           Anytime today · nudges 8a, 2p, 7p
                         </span>
                       )}
 
                       {item.destination !== 'brain_dump' && item.destination !== 'today' && (
-                        <span className="rounded-lg bg-white border border-[#DCE6F8] px-2 py-0.5 text-[11px] font-bold text-[#475569]">
+                        <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                           {MODE_LABELS[item.reminderMode]} · {formatExactTime(item.dueAtMs)}
                         </span>
                       )}
 
                       {item.isVital && (
-                        <span className="rounded-lg bg-[#FFEDD5] px-2 py-0.5 text-[11px] font-black text-[#C2410C]">
+                        <span className="rounded-lg bg-[#FFEDD5] dark:bg-[#29170F] border border-transparent dark:border-[#7C2D12] px-2 py-0.5 text-[11px] font-black text-[#C2410C] dark:text-[#FDBA74]">
                           Vital
                         </span>
                       )}
                     </div>
                     {item.notes && (
-                      <p className="mt-1 text-xs font-bold text-[#1D4ED8]">{item.notes}</p>
+                      <p className="mt-1 text-xs font-bold text-[#1D4ED8] dark:text-[#93C5FD]">{item.notes}</p>
                     )}
                     {item.explanation &&
                       !/^(?:Before |Anytime today|This week|This month|Brain Dump)/i.test(
                         item.explanation.trim()
                       ) && (
-                        <p className="mt-1 text-[11px] font-semibold text-[#64748B]">
+                        <p className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                           {item.explanation}
                         </p>
                       )}
@@ -361,7 +361,7 @@ export function DotConfirmCard({
                 <button
                   type="button"
                   onClick={() => setEditingId(isEditing ? null : item.tempId)}
-                  className="shrink-0 min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] bg-white text-xs font-black text-[#1D4ED8] inline-flex items-center gap-1 hover:bg-[#EFF6FF]"
+                  className="shrink-0 min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-white dark:bg-[#131D33] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center gap-1 hover:bg-[#EFF6FF] dark:hover:bg-[#1E325C] transition"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                   {isEditing ? 'Hide' : 'Change'}
@@ -369,9 +369,9 @@ export function DotConfirmCard({
               </div>
 
               {isEditing && (
-                <div className="mt-3 pt-3 border-t border-[#DCE6F8] space-y-3">
+                <div className="mt-3 pt-3 border-t border-[#DCE6F8] dark:border-[#2A3E66] space-y-3">
                   <div>
-                    <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                    <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                       Title
                     </label>
                     <input
@@ -379,12 +379,12 @@ export function DotConfirmCard({
                       value={item.title}
                       maxLength={200}
                       onChange={(e) => onUpdateItem(item.tempId, { title: e.target.value })}
-                      className="w-full rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-sm font-bold text-[#172554] outline-none focus:border-[#2563EB]"
+                      className="companion-input w-full px-3 py-2 text-sm font-bold"
                     />
                   </div>
 
                   <div>
-                    <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                    <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                       Destination
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -404,10 +404,10 @@ export function DotConfirmCard({
                                   dest === 'today' ? item.todayMode ?? 'anytime' : undefined,
                               })
                             }
-                            className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold ${
+                            className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold transition ${
                               item.destination === dest
                                 ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                                : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                                : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#2A3E66] text-[#1E3A8A] dark:text-[#93C5FD]'
                             }`}
                           >
                             {DESTINATION_LABELS[dest]}
@@ -419,7 +419,7 @@ export function DotConfirmCard({
 
                   {item.destination === 'brain_dump' && (
                     <div>
-                      <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                         Brain Dump Category
                       </label>
                       <select
@@ -429,7 +429,7 @@ export function DotConfirmCard({
                             brainDumpCategory: e.target.value as BrainDumpCategory,
                           })
                         }
-                        className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                        className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
                       >
                         <option value="unsorted">Unsorted</option>
                         {BRAIN_DUMP_CARDS.map((card) => (
@@ -443,7 +443,7 @@ export function DotConfirmCard({
 
                   {item.destination === 'today' && (
                     <div className="space-y-2.5">
-                      <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B]">
+                      <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Today mode
                       </span>
                       <div className="grid grid-cols-2 gap-1.5">
@@ -456,10 +456,10 @@ export function DotConfirmCard({
                               reminderMode: 'daily_until_done',
                             })
                           }
-                          className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold px-3 ${
+                          className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold px-3 transition ${
                             todayMode === 'anytime'
                               ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                              : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                              : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#2A3E66] text-[#1E3A8A] dark:text-[#93C5FD]'
                           }`}
                         >
                           Anytime today
@@ -474,10 +474,10 @@ export function DotConfirmCard({
                               reminderMode: 'keep_nudging',
                             })
                           }
-                          className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold px-3 ${
+                          className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold px-3 transition ${
                             todayMode === 'before_time'
                               ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                              : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                              : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#2A3E66] text-[#1E3A8A] dark:text-[#93C5FD]'
                           }`}
                         >
                           Before a time
@@ -485,13 +485,13 @@ export function DotConfirmCard({
                       </div>
 
                       {todayMode === 'anytime' ? (
-                        <p className="rounded-xl bg-[#EFF6FF] border border-[#DCE6F8] px-3 py-2 text-[11px] font-bold text-[#1E3A8A]">
+                        <p className="rounded-xl bg-[#EFF6FF] dark:bg-[#1E325C]/60 border border-[#DCE6F8] dark:border-[#2A3E66] px-3 py-2 text-[11px] font-bold text-[#1E3A8A] dark:text-[#BFDBFE]">
                           No clock time · Gently nudges at 8 AM, 2 PM, and 7 PM until Done. Never
                           marks overdue before midnight.
                         </p>
                       ) : (
-                        <div className="space-y-2 rounded-xl bg-white border-2 border-[#DCE6F8] p-3">
-                          <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B]">
+                        <div className="space-y-2 rounded-xl bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-3">
+                          <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Reminder frequency until deadline
                           </span>
                           <div className="flex flex-wrap gap-1.5">
@@ -506,17 +506,17 @@ export function DotConfirmCard({
                                       repeatFrequencyMinutes: preset.minutes,
                                     })
                                   }
-                                  className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-extrabold ${
+                                  className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-extrabold transition ${
                                     active
                                       ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                                      : 'bg-[#F8FAFF] border-[#DCE6F8] text-[#1E3A8A]'
+                                      : 'bg-[#F8FAFF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#2A3E66] text-[#1E3A8A] dark:text-[#93C5FD]'
                                   }`}
                                 >
                                   {preset.label}
                                 </button>
                               );
                             })}
-                            <label className="inline-flex items-center gap-1.5 min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-[#F8FAFF] px-2.5 text-xs font-extrabold text-[#172554]">
+                            <label className="inline-flex items-center gap-1.5 min-h-[44px] rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-[#F8FAFF] dark:bg-[#192642] px-2.5 text-xs font-extrabold text-slate-900 dark:text-slate-100">
                               <span>Custom min</span>
                               <input
                                 type="number"
@@ -531,7 +531,7 @@ export function DotConfirmCard({
                                   onUpdateItem(item.tempId, { repeatFrequencyMinutes: mins });
                                 }}
                                 aria-label="Custom reminder frequency in minutes"
-                                className="w-14 bg-white rounded-lg border border-[#DCE6F8] px-2 py-1 text-xs font-black text-center text-[#1D4ED8]"
+                                className="w-14 bg-white dark:bg-[#131D33] rounded-lg border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-1 text-xs font-black text-center text-[#1D4ED8] dark:text-[#93C5FD]"
                               />
                             </label>
                           </div>
@@ -543,7 +543,7 @@ export function DotConfirmCard({
                   {item.destination !== 'brain_dump' && (
                     <>
                       <div>
-                        <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                        <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                           Item Type
                         </span>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -573,10 +573,10 @@ export function DotConfirmCard({
                                         : item.recurrence,
                                   })
                                 }
-                                className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold ${
+                                className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold transition ${
                                   item.itemType === tp
                                     ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                                    : 'bg-white border-[#DCE6F8] text-[#1E3A8A]'
+                                    : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#2A3E66] text-[#1E3A8A] dark:text-[#93C5FD]'
                                 }`}
                               >
                                 {TYPE_LABELS[tp]}
@@ -587,8 +587,8 @@ export function DotConfirmCard({
                       </div>
 
                       {item.itemType === 'plan_ahead' && (
-                        <div className="rounded-xl bg-white border-2 border-[#DCE6F8] p-3 space-y-2">
-                          <span className="block text-[11px] font-black uppercase tracking-wider text-[#64748B]">
+                        <div className="rounded-xl bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-3 space-y-2">
+                          <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Advance reminder days (choose any)
                           </span>
                           <div className="flex flex-wrap gap-1.5">
@@ -611,10 +611,10 @@ export function DotConfirmCard({
                                       leadDaysBefore: Math.max(...sanitized, 1),
                                     });
                                   }}
-                                  className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-extrabold ${
+                                  className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-extrabold transition ${
                                     active
                                       ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
-                                      : 'bg-[#F8FAFF] border-[#DCE6F8] text-[#1E3A8A]'
+                                      : 'bg-[#F8FAFF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#2A3E66] text-[#1E3A8A] dark:text-[#93C5FD]'
                                   }`}
                                 >
                                   {preset.label}
@@ -631,7 +631,7 @@ export function DotConfirmCard({
                               value={customLeadInput}
                               onChange={(e) => setCustomLeadInput(e.target.value)}
                               aria-label="Custom advance reminder days"
-                              className="w-28 min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-[#F8FAFF] px-3 py-1.5 text-xs font-bold text-[#172554]"
+                              className="companion-input w-28 min-h-[44px] px-3 py-1.5 text-xs font-bold"
                             />
                             <button
                               type="button"
@@ -647,7 +647,7 @@ export function DotConfirmCard({
                                 });
                                 setCustomLeadInput('');
                               }}
-                              className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] bg-[#EFF6FF] text-xs font-black text-[#1D4ED8]"
+                              className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-[#EFF6FF] dark:bg-[#1E325C] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]"
                             >
                               Add day
                             </button>
@@ -658,7 +658,7 @@ export function DotConfirmCard({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {item.itemType === 'counted' && (
                           <div>
-                            <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                            <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                               Target count
                             </label>
                             <input
@@ -671,14 +671,14 @@ export function DotConfirmCard({
                                   targetCount: Math.max(2, Math.min(200, Number(e.target.value) || 2)),
                                 })
                               }
-                              className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                              className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
                             />
                           </div>
                         )}
 
                         {(item.itemType === 'repeating' || item.itemType === 'plan_ahead') && (
                           <div>
-                            <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                            <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                               Repeat cycle
                             </label>
                             <select
@@ -688,7 +688,7 @@ export function DotConfirmCard({
                                   recurrence: e.target.value as RecurrenceCycle,
                                 })
                               }
-                              className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                              className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
                             >
                               <option value="none">One-time plan</option>
                               <option value="daily">Daily</option>
@@ -700,7 +700,7 @@ export function DotConfirmCard({
 
                         {!(item.destination === 'today' && todayMode === 'anytime') && (
                           <div>
-                            <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                            <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                               {item.destination === 'today' && todayMode === 'before_time'
                                 ? 'Before deadline time'
                                 : 'First reminder time'}
@@ -717,7 +717,7 @@ export function DotConfirmCard({
                                   });
                                 }
                               }}
-                              className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                              className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
                             />
                           </div>
                         )}
@@ -725,7 +725,7 @@ export function DotConfirmCard({
 
                       <div className="flex flex-col sm:flex-row gap-2.5 sm:items-end">
                         <div className="flex-1">
-                          <label className="block text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-1">
+                          <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                             Notes / amount
                           </label>
                           <input
@@ -738,7 +738,7 @@ export function DotConfirmCard({
                                 notes: e.target.value || undefined,
                               })
                             }
-                            className="w-full min-h-[44px] rounded-xl border-2 border-[#DCE6F8] bg-white px-3 py-2 text-xs font-bold text-[#172554]"
+                            className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
                           />
                         </div>
                         <button
@@ -746,10 +746,10 @@ export function DotConfirmCard({
                           onClick={() =>
                             onUpdateItem(item.tempId, { isVital: !item.isVital })
                           }
-                          className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-black ${
+                          className={`min-h-[44px] px-3 rounded-xl border-2 text-xs font-black transition ${
                             item.isVital
-                              ? 'bg-[#FFEDD5] border-[#FDBA74] text-[#C2410C]'
-                              : 'bg-white border-[#DCE6F8] text-[#475569]'
+                              ? 'bg-[#FFEDD5] dark:bg-[#29170F] border-[#FDBA74] dark:border-[#7C2D12] text-[#C2410C] dark:text-[#FDBA74]'
+                              : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#2A3E66] text-slate-600 dark:text-slate-300'
                           }`}
                         >
                           {item.isVital ? 'Vital priority ON' : 'Mark Vital'}
@@ -786,7 +786,7 @@ export function DotConfirmCard({
             onDiscard();
           }}
           data-testid="dot-confirm-discard"
-          className="chunky-btn chunky-btn-soft min-h-[46px] px-4 text-sm font-extrabold text-slate-700"
+          className="chunky-btn chunky-btn-soft min-h-[46px] px-4 text-sm font-extrabold text-slate-700 dark:text-slate-200"
         >
           Discard
         </button>

@@ -165,11 +165,11 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
       aria-modal="true"
       aria-label="Ask Dot assistant"
       data-testid="dot-chat-drawer"
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
+      className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
     >
-      <div className="w-full md:max-w-2xl h-[90vh] md:h-[82vh] bg-[#F8FAFF] rounded-t-[26px] md:rounded-[26px] border-2 border-[#DCE6F8] shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full md:max-w-2xl h-[90vh] md:h-[82vh] bg-[#F8FAFF] dark:bg-[#0B1220] rounded-t-[26px] md:rounded-[26px] border-2 border-[#DCE6F8] dark:border-[#243558] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <header className="bg-white border-b-2 border-[#DCE6F8] px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+        <header className="bg-white dark:bg-[#131D33] border-b-2 border-[#DCE6F8] dark:border-[#243558] px-4 py-3 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <MascotAvatar
               mood={isThinking || playback.status === 'playing' ? 'bouncing' : 'idle'}
@@ -178,12 +178,12 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-black text-slate-900">Ask Dot</h2>
-                <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2 py-0.5 text-[10px] font-black">
+                <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Ask Dot</h2>
+                <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-[11px] font-black">
                   {toneLabel}
                 </span>
               </div>
-              <p className="text-xs font-bold text-slate-600 truncate">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
                 {isThinking
                   ? 'Dot is thinking...'
                   : playback.status === 'playing'
@@ -212,8 +212,8 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
               aria-pressed={!dotVoiceMuted}
               className={`min-h-[44px] min-w-[44px] px-2.5 rounded-[14px] border-2 flex items-center justify-center gap-1 text-xs font-black transition ${
                 dotVoiceMuted
-                  ? 'bg-slate-100 border-slate-200 text-slate-600'
-                  : 'bg-[#E3EDFF] border-[#BFDBFE] text-[#1D4ED8]'
+                  ? 'bg-slate-100 dark:bg-[#192642] border-slate-200 dark:border-[#243558] text-slate-600 dark:text-slate-300'
+                  : 'bg-[#E3EDFF] dark:bg-[#1E325C] border-[#BFDBFE] dark:border-[#3B82F6]/45 text-[#1D4ED8] dark:text-[#93C5FD]'
               }`}
             >
               {dotVoiceMuted ? (
@@ -232,7 +232,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                   onClearHistory();
                 }}
                 aria-label="Clear chat history"
-                className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#DCE6F8] bg-white text-slate-600 hover:text-[#C2410C] flex items-center justify-center"
+                className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#DCE6F8] dark:border-[#243558] bg-white dark:bg-[#192642] text-slate-600 dark:text-slate-300 hover:text-[#C2410C] dark:hover:text-[#FDBA74] flex items-center justify-center transition"
               >
                 <Trash2 className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
               </button>
@@ -247,7 +247,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 onClose();
               }}
               aria-label="Close Ask Dot chat"
-              className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#DCE6F8] bg-white text-slate-700 hover:text-[#1D4ED8] flex items-center justify-center"
+              className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#DCE6F8] dark:border-[#243558] bg-white dark:bg-[#192642] text-slate-700 dark:text-slate-200 hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] flex items-center justify-center transition"
             >
               <X className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </button>
@@ -262,16 +262,16 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 <div className="flex justify-center">
                   <MascotAvatar mood="idle" tone="blue-on-white" className="w-14 h-14" />
                 </div>
-                <p className="text-base font-black text-slate-900">
+                <p className="text-base font-black text-slate-900 dark:text-slate-100">
                   {firstName ? `Hey ${firstName}, how can I help right now?` : 'How can I help right now?'}
                 </p>
-                <p className="text-xs font-bold text-slate-600 leading-relaxed max-w-sm mx-auto">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed max-w-sm mx-auto">
                   Speak with the mic, type a question, or snap a notebook page — I&apos;ll answer and talk it through with you.
                 </p>
               </div>
 
               <div className="space-y-2">
-                <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] px-1">
+                <p className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
                   Try asking
                 </p>
                 <div className="flex flex-col gap-2">
@@ -284,7 +284,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                         playUiSound('chip');
                         void onSendMessage(chip);
                       }}
-                      className="min-h-[44px] rounded-[14px] bg-white border-2 border-[#DCE6F8] hover:border-[#1D4ED8] px-4 py-2.5 text-left text-xs font-extrabold text-[#1D4ED8] flex items-center gap-2 transition"
+                      className="min-h-[44px] rounded-[14px] bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#243558] hover:border-[#1D4ED8] dark:hover:border-[#60A5FA] px-4 py-2.5 text-left text-xs font-extrabold text-[#1D4ED8] dark:text-[#93C5FD] flex items-center gap-2 transition"
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{chip}</span>
@@ -312,15 +312,15 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                       isUser
                         ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
                         : msg.isError
-                        ? 'bg-[#FFF7ED] border-[#FED7AA] text-slate-900'
-                        : 'bg-white border-[#DCE6F8] text-slate-900'
+                        ? 'bg-[#FFF7ED] dark:bg-[#29170F] border-[#FED7AA] dark:border-[#7C2D12] text-slate-900 dark:text-slate-100'
+                        : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#243558] text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     {!isUser && (
                       <div className="flex items-center justify-between gap-3">
                         <p
                           className={`text-[11px] font-black uppercase tracking-[0.06em] ${
-                            msg.isError ? 'text-[#C2410C]' : 'text-[#1D4ED8]'
+                            msg.isError ? 'text-[#C2410C] dark:text-[#FDBA74]' : 'text-[#1D4ED8] dark:text-[#93C5FD]'
                           }`}
                         >
                           Dot
@@ -339,7 +339,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                             className={`min-w-[36px] min-h-[36px] -my-1.5 -mr-1.5 px-2 rounded-xl flex items-center justify-center gap-1 text-[11px] font-black transition ${
                               isThisMsgPlaying
                                 ? 'bg-[#1D4ED8] text-white'
-                                : 'text-[#1D4ED8] hover:bg-[#E3EDFF]'
+                                : 'text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                             }`}
                           >
                             {isThisMsgLoading ? (
@@ -368,7 +368,9 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                     {!msg.localImageDataUrl && msg.imageSummary && (
                       <p
                         className={`text-[11px] font-bold rounded-lg px-2.5 py-1 ${
-                          isUser ? 'bg-white/15 text-[#E3EDFF]' : 'bg-[#F4F8FF] text-[#1D4ED8]'
+                          isUser
+                            ? 'bg-white/15 text-[#E3EDFF]'
+                            : 'bg-[#F4F8FF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#93C5FD]'
                         }`}
                       >
                         Photo: {msg.imageSummary}
@@ -384,7 +386,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                           playUiSound('tap');
                           void onRetryMessage(msg);
                         }}
-                        className="w-full min-h-[44px] rounded-xl bg-white border border-[#FED7AA] px-3 py-2 text-left text-sm font-black text-[#C2410C] inline-flex items-center gap-2 hover:bg-[#FFEDD5] transition"
+                        className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#192642] border border-[#FED7AA] dark:border-[#7C2D12] px-3 py-2 text-left text-sm font-black text-[#C2410C] dark:text-[#FDBA74] inline-flex items-center gap-2 hover:bg-[#FFEDD5] dark:hover:bg-[#3A2014] transition"
                       >
                         <RotateCcw className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
                         <span>{msg.content}</span>
@@ -402,7 +404,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
 
           {isThinking && (
             <div className="flex justify-start">
-              <div className="rounded-[18px] bg-white border-2 border-[#DCE6F8] px-4 py-3 flex items-center gap-2.5 text-xs font-black text-[#1D4ED8]">
+              <div className="rounded-[18px] bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#243558] px-4 py-3 flex items-center gap-2.5 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 <span>Dot is thinking...</span>
               </div>
@@ -413,26 +415,26 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
         {/* Composer */}
         <form
           onSubmit={handleSubmit}
-          className="bg-white border-t-2 border-[#DCE6F8] p-3 sm:p-4 space-y-2.5 shrink-0"
+          className="bg-white dark:bg-[#131D33] border-t-2 border-[#DCE6F8] dark:border-[#243558] p-3 sm:p-4 space-y-2.5 shrink-0"
         >
           {uploadError && (
-            <p className="text-xs font-extrabold text-[#C2410C] px-1">{uploadError}</p>
+            <p className="text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74] px-1">{uploadError}</p>
           )}
           {recorder.recorderError && (
-            <p className="text-xs font-extrabold text-[#C2410C] px-1">
+            <p className="text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74] px-1">
               {recorder.recorderError}
             </p>
           )}
 
           {attachedImage && (
-            <div className="flex items-center justify-between gap-2 rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] p-2">
+            <div className="companion-subcard flex items-center justify-between gap-2 p-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={attachedImage.dataUrl}
                   alt="Attached photo"
-                  className="w-11 h-11 rounded-[10px] object-cover border border-[#DCE6F8]"
+                  className="w-11 h-11 rounded-[10px] object-cover border border-[#DCE6F8] dark:border-[#2A3E66]"
                 />
-                <span className="text-xs font-black text-[#1D4ED8] truncate">
+                <span className="text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] truncate">
                   {attachedImage.fileName}
                 </span>
               </div>
@@ -443,7 +445,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                   setAttachedImage(null);
                 }}
                 aria-label="Remove attached photo"
-                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-600 hover:text-slate-900"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -453,13 +455,13 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
           {isRecording ? (
             <div
               data-testid="chat-recording-bar"
-              className="rounded-[16px] bg-[#F4F8FF] border-2 border-[#93C5FD] p-3 flex items-center justify-between gap-3"
+              className="rounded-[16px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#93C5FD] dark:border-[#3B82F6]/45 p-3 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-3 h-3 rounded-full bg-[#C2410C] animate-pulse shrink-0" />
+                <span className="w-3 h-3 rounded-full bg-[#C2410C] dark:bg-[#FB923C] animate-pulse shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-[#1D4ED8]">Listening to you...</p>
-                  <p className="text-xs font-extrabold text-[#C2410C] tabular-nums">
+                  <p className="text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">Listening to you...</p>
+                  <p className="text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74] tabular-nums">
                     {recorder.elapsedFormatted}
                   </p>
                 </div>
@@ -472,7 +474,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                     playUiSound('delete');
                     recorder.cancelRecording();
                   }}
-                  className="chunky-btn chunky-btn-soft min-h-[44px] px-3 text-xs font-black text-slate-700"
+                  className="chunky-btn chunky-btn-soft min-h-[44px] px-3 text-xs font-black text-slate-700 dark:text-slate-200"
                 >
                   Cancel
                 </button>
@@ -492,7 +494,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
               </div>
             </div>
           ) : isTranscribing ? (
-            <div className="rounded-[16px] bg-[#F4F8FF] border-2 border-[#DCE6F8] p-3 flex items-center gap-2 text-xs font-black text-[#1D4ED8]">
+            <div className="companion-subcard p-3 flex items-center gap-2 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               <span>Got it, preparing your message...</span>
             </div>
@@ -515,7 +517,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 aria-label="Upload photo to Ask Dot"
                 className="chunky-btn chunky-btn-soft min-w-[46px] min-h-[46px] flex items-center justify-center shrink-0"
               >
-                <Camera className="w-5 h-5 text-[#1D4ED8]" strokeWidth={2.2} aria-hidden="true" />
+                <Camera className="w-5 h-5 text-[#1D4ED8] dark:text-[#93C5FD]" strokeWidth={2.2} aria-hidden="true" />
               </button>
 
               <button
@@ -530,7 +532,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 aria-label="Speak to Ask Dot"
                 className="chunky-btn chunky-btn-soft min-w-[46px] min-h-[46px] flex items-center justify-center shrink-0 disabled:opacity-50"
               >
-                <Mic className="w-5 h-5 text-[#1D4ED8]" strokeWidth={2.2} aria-hidden="true" />
+                <Mic className="w-5 h-5 text-[#1D4ED8] dark:text-[#93C5FD]" strokeWidth={2.2} aria-hidden="true" />
               </button>
 
               <textarea
@@ -548,7 +550,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 data-testid="chat-composer-input"
                 placeholder="Ask Dot or tap mic to speak..."
                 aria-label="Ask Dot message"
-                className="flex-1 min-w-0 min-h-[46px] max-h-28 resize-none rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2.5 text-sm font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="companion-input flex-1 min-w-0 min-h-[46px] max-h-28 resize-none px-3.5 py-2.5 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
 
               <button

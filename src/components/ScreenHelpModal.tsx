@@ -81,7 +81,7 @@ export const ScreenHelpModal: React.FC<ScreenHelpModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 dark:bg-black/70 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="screen-help-title"
@@ -89,14 +89,14 @@ export const ScreenHelpModal: React.FC<ScreenHelpModalProps> = ({
       <div className="chunky-card w-full max-w-md p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
               <HelpCircle className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 id="screen-help-title" className="text-lg font-black text-slate-900">
+              <h2 id="screen-help-title" className="text-lg font-black text-slate-900 dark:text-slate-100">
                 {info.title}
               </h2>
-              <p className="text-xs text-slate-600 font-bold">{info.summary}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300 font-semibold">{info.summary}</p>
             </div>
           </div>
           <button
@@ -106,7 +106,7 @@ export const ScreenHelpModal: React.FC<ScreenHelpModalProps> = ({
               onClose();
             }}
             aria-label="Close help"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:bg-[#E3EDFF] hover:text-[#1D4ED8] transition shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-300 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] transition shrink-0"
           >
             <X className="w-5 h-5" strokeWidth={2.2} />
           </button>
@@ -116,7 +116,7 @@ export const ScreenHelpModal: React.FC<ScreenHelpModalProps> = ({
           {info.points.map((point, idx) => (
             <li
               key={idx}
-              className="flex items-start gap-3 rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] p-3.5 text-sm font-bold text-slate-700 leading-relaxed"
+              className="companion-subcard flex items-start gap-3 p-3.5 text-sm font-semibold text-slate-700 dark:text-slate-200 leading-relaxed"
             >
               <span className="w-6 h-6 rounded-full bg-[#1D4ED8] text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                 {idx + 1}

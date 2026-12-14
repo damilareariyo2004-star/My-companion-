@@ -193,10 +193,10 @@ export const CompanionMascot: React.FC<CompanionMascotProps> = ({
             {/* Speech Bubble Pointer */}
             <span
               aria-hidden="true"
-              className="absolute -left-1.5 top-5 w-3.5 h-3.5 bg-white rotate-45 rounded-[3px]"
+              className="absolute -left-1.5 top-5 w-3.5 h-3.5 bg-white dark:bg-[#192642] rotate-45 rounded-[3px]"
             />
-            <div className="relative rounded-2xl bg-white px-4 py-3 shadow-[0_3px_0_#BFDBFE]">
-              <p className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
+            <div className="relative rounded-2xl bg-white dark:bg-[#192642] px-4 py-3 shadow-[0_3px_0_#BFDBFE] dark:shadow-[0_3px_0_#243558]">
+              <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100 leading-snug">
                 {tip}
               </p>
             </div>
@@ -214,7 +214,7 @@ export const CompanionMascot: React.FC<CompanionMascotProps> = ({
       <MascotAvatar mood={mood} tone="blue-on-white" className="w-14 h-14" />
 
       <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8] flex items-center gap-1">
+        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#1D4ED8] dark:text-[#93C5FD] flex items-center gap-1">
           <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
           <span>
             {isCelebrating
@@ -226,7 +226,7 @@ export const CompanionMascot: React.FC<CompanionMascotProps> = ({
               : 'Dot'}
           </span>
         </p>
-        <p className="text-sm font-extrabold text-slate-800 leading-snug">{tip}</p>
+        <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100 leading-snug">{tip}</p>
       </div>
     </div>
   );

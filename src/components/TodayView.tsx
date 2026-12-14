@@ -444,7 +444,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const renderEntryActions = (entry: TimelineEntry, quick15Mode: boolean = false) => {
     if (entry.isDone) {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] text-[#15803D] px-3 py-1 text-xs font-black">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] dark:bg-[#0F291E] text-[#15803D] dark:text-[#4ADE80] px-3 py-1 text-xs font-black">
           <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
           Done
         </span>
@@ -452,7 +452,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
     }
     if (entry.isSkipped) {
       return (
-        <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-3 py-1 text-xs font-black">
+        <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-3 py-1 text-xs font-black">
           Skipped
         </span>
       );
@@ -460,8 +460,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
     if (entry.snoozeCount >= 3) {
       return (
-        <div className="mt-3 rounded-[14px] bg-[#E3EDFF]/75 border-2 border-[#DCE6F8] p-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-black text-[#1D4ED8]">Do it now, or skip today?</span>
+        <div className="mt-3 rounded-[14px] bg-[#E3EDFF]/75 dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
+            Do it now, or skip today?
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -539,12 +541,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
   return (
     <section aria-label="Today" className="space-y-5">
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-0.5">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8]">
+        <div className="space-y-1">
+          <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#1D4ED8] dark:text-[#60A5FA]">
             {new Date(nowTick).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
           </p>
-          <h1 className="text-3xl font-black tracking-tight text-slate-900">Today</h1>
-          <p className="text-sm font-bold text-slate-600">
+          <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-50">Today</h1>
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
             {todaySubView === 'day'
               ? 'Check off today’s tasks, quick wins, and daily mood.'
               : todaySubView === 'week'
@@ -595,7 +597,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className={`min-h-[44px] rounded-[14px] text-sm font-black transition active:translate-y-[2px] ${
                 active
                   ? 'bg-[#1D4ED8] text-white border-2 border-[#1E40AF] shadow-[0_3px_0_#1E3A8A]'
-                  : 'text-slate-700 hover:bg-[#F4F8FF] hover:text-[#1D4ED8]'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-[#F4F8FF] dark:hover:bg-[#192642] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD]'
               }`}
             >
               {tab.label}
@@ -628,8 +630,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     isSelected
                       ? 'bg-[#1D4ED8] text-white border-2 border-[#1E40AF] shadow-[0_3px_0_#1E3A8A]'
                       : slot.isToday
-                      ? 'bg-[#E3EDFF] text-[#1D4ED8] font-black'
-                      : 'text-slate-600 hover:bg-[#F4F8FF]'
+                      ? 'bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] font-black'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-[#F4F8FF] dark:hover:bg-[#192642]'
                   }`}
                 >
                   <span className="text-[11px] font-extrabold">{slot.dayShort}</span>
@@ -644,9 +646,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
           {/* How are you feeling? 56px circles with 30px real mood emoji & 3px blue ring */}
           <div data-testid="mood-tracker-card" className="chunky-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-black text-slate-900">How are you feeling?</p>
+              <p className="text-sm font-black text-slate-900 dark:text-slate-100">
+                How are you feeling?
+              </p>
               {selectedMood && (
-                <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-xs font-black">
+                <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-xs font-black">
                   {MOOD_OPTIONS.find((m) => m.id === selectedMood)?.label}
                 </span>
               )}
@@ -667,8 +671,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       }}
                       className={`w-14 h-14 rounded-full flex items-center justify-center transition active:translate-y-[2px] ${
                         active
-                          ? 'bg-[#E3EDFF] ring-[3px] ring-[#1D4ED8] ring-offset-2'
-                          : 'bg-[#F4F8FF] border-2 border-[#DCE6F8] hover:bg-[#E3EDFF]'
+                          ? 'bg-[#E3EDFF] dark:bg-[#1E335C] ring-[3px] ring-[#1D4ED8] dark:ring-[#60A5FA] ring-offset-2 ring-offset-white dark:ring-offset-[#131D33]'
+                          : 'bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#243558] hover:bg-[#E3EDFF] dark:hover:bg-[#223458]'
                       }`}
                     >
                       <span aria-hidden="true" className="text-[30px] leading-none select-none">
@@ -677,7 +681,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     </button>
                     <span
                       className={`text-[11px] font-black leading-none ${
-                        active ? 'text-[#1D4ED8]' : 'text-slate-600'
+                        active
+                          ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                          : 'text-slate-600 dark:text-slate-400'
                       }`}
                     >
                       {option.label}
@@ -692,10 +698,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div className="chunky-card p-5 flex items-center gap-5">
             <ProgressRing completed={completedToday} total={totalToday} size={86} strokeWidth={9} />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-xl font-black text-slate-900 tabular-nums">
+              <p className="text-xl font-black text-slate-900 dark:text-slate-100 tabular-nums">
                 {completedToday} of {totalToday} done
               </p>
-              <p className="text-sm font-extrabold text-[#1D4ED8]" data-testid="progress-encouragement">
+              <p
+                className="text-sm font-bold text-[#1D4ED8] dark:text-[#60A5FA]"
+                data-testid="progress-encouragement"
+              >
                 {encouragingLine}
               </p>
             </div>
@@ -704,7 +713,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           {/* Orange Overdue Section */}
           {isViewingToday && overdueEntries.length > 0 && (
             <div data-testid="overdue-section" className="space-y-3">
-              <h2 className="text-base font-black text-[#C2410C] flex items-center gap-2">
+              <h2 className="text-base font-black text-[#C2410C] dark:text-[#FDBA74] flex items-center gap-2">
                 <AlertCircle className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
                 <span>Overdue ({overdueEntries.length})</span>
               </h2>
@@ -726,7 +735,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-base font-black text-slate-900 break-words">
+                          <p className="text-base font-black text-slate-900 dark:text-slate-100 break-words">
                             {entry.title}
                           </p>
                           {entry.reminder && (
@@ -734,7 +743,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                               type="button"
                               onClick={() => onDeleteReminder(entry.reminder!.id)}
                               aria-label={`Delete '${entry.title}'`}
-                              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-white/80 shrink-0"
+                              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/80 dark:hover:bg-[#192642] shrink-0 transition"
                             >
                               <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                             </button>
@@ -742,19 +751,21 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold tabular-nums">
-                          <span className="text-[#C2410C]">{entry.timeLabel}</span>
+                          <span className="text-[#C2410C] dark:text-[#FDBA74]">
+                            {entry.timeLabel}
+                          </span>
                           {entry.overdueLabel && (
                             <span className="rounded-full bg-[#C2410C] text-white px-2.5 py-0.5 font-black">
                               {entry.overdueLabel}
                             </span>
                           )}
                           {entry.reminder?.todayMode === 'before_time' && (
-                            <span className="rounded-full bg-[#FFF7ED] text-[#C2410C] border border-[#FED7AA] px-2.5 py-0.5 font-black">
+                            <span className="rounded-full bg-[#FFF7ED] dark:bg-[#3A2111] text-[#C2410C] dark:text-[#FDBA74] border border-[#FED7AA] dark:border-[#7C3A16] px-2.5 py-0.5 font-black">
                               Every {entry.reminder.repeatFrequencyMinutes ?? 30}m
                             </span>
                           )}
                           {entry.snoozeCount > 0 && (
-                            <span className="rounded-full bg-white text-slate-700 border border-[#FED7AA] px-2.5 py-0.5">
+                            <span className="rounded-full bg-white dark:bg-[#192642] text-slate-700 dark:text-slate-300 border border-[#FED7AA] dark:border-[#7C3A16] px-2.5 py-0.5">
                               Snoozed {entry.snoozeCount} {entry.snoozeCount === 1 ? 'time' : 'times'}
                             </span>
                           )}
@@ -773,23 +784,29 @@ export const TodayView: React.FC<TodayViewProps> = ({
           {hasYesterdayMissed && (
             <div data-testid="missed-yesterday-card" className="chunky-card-orange p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-black text-[#C2410C]">From yesterday</h2>
+                <h2 className="text-base font-black text-[#C2410C] dark:text-[#FDBA74]">
+                  From yesterday
+                </h2>
                 <span className="rounded-full bg-[#C2410C] text-white px-2.5 py-0.5 text-xs font-black tabular-nums">
                   {yesterdayMissed.missedReminders.length + yesterdayMissed.missedRoutines.length}
                 </span>
               </div>
-              <p className="text-xs font-bold text-slate-700">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Want to catch up on anything missed yesterday?
               </p>
               <ul className="space-y-2.5">
                 {yesterdayMissed.missedReminders.map((rem) => (
                   <li
                     key={rem.id}
-                    className="rounded-[14px] bg-white border-2 border-[#FED7AA] px-4 py-3 flex items-center justify-between gap-3"
+                    className="rounded-[14px] bg-white dark:bg-[#192642] border-2 border-[#FED7AA] dark:border-[#7C3A16] px-4 py-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-black text-slate-900 truncate">{rem.title}</p>
-                      <p className="text-[11px] font-bold text-slate-600">Reminder from yesterday</p>
+                      <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+                        {rem.title}
+                      </p>
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                        Reminder from yesterday
+                      </p>
                     </div>
                     <button
                       type="button"
@@ -804,11 +821,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 {yesterdayMissed.missedRoutines.map(({ log }) => (
                   <li
                     key={log.id}
-                    className="rounded-[14px] bg-white border-2 border-[#FED7AA] px-4 py-3 flex items-center justify-between gap-3"
+                    className="rounded-[14px] bg-white dark:bg-[#192642] border-2 border-[#FED7AA] dark:border-[#7C3A16] px-4 py-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-black text-slate-900 truncate">{log.routineTitle}</p>
-                      <p className="text-[11px] font-bold text-slate-600">
+                      <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+                        {log.routineTitle}
+                      </p>
+                      <p className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
                         Routine ({formatTimeOfDay12h(log.scheduledTime)})
                       </p>
                     </div>
@@ -830,16 +849,20 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <div data-testid="quick-wins-card" className="chunky-card p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <span className="w-9 h-9 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
                   <Zap className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="text-base font-black text-slate-900">Quick wins</h2>
-                  <p className="text-xs font-bold text-slate-600">Small tasks you can finish fast</p>
+                  <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                    Quick wins
+                  </h2>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Small tasks you can finish fast
+                  </p>
                 </div>
               </div>
               {selectedDayQuickWins.length > 0 && (
-                <span className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 text-xs font-black tabular-nums">
+                <span className="rounded-full bg-[#DCFCE7] dark:bg-[#0F291E] text-[#15803D] dark:text-[#4ADE80] px-2.5 py-0.5 text-xs font-black tabular-nums">
                   {selectedDayQuickWins.filter((q) => q.done).length}/{selectedDayQuickWins.length}
                 </span>
               )}
@@ -852,8 +875,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     key={win.id}
                     className={`rounded-[14px] border-2 px-3.5 py-2 flex items-center justify-between gap-2.5 transition ${
                       win.done
-                        ? 'bg-[#DCFCE7]/50 border-[#BBF7D0]'
-                        : 'bg-[#F4F8FF] border-[#DCE6F8]'
+                        ? 'bg-[#DCFCE7]/50 dark:bg-[#0F291E] border-[#BBF7D0] dark:border-[#166534]'
+                        : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558]'
                     }`}
                   >
                     <button
@@ -867,14 +890,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
                           win.done
                             ? 'bg-[#15803D] border-[#166534] text-white'
-                            : 'bg-white border-[#93C5FD]'
+                            : 'bg-white dark:bg-[#131D33] border-[#93C5FD] dark:border-[#3B82F6]'
                         }`}
                       >
                         {win.done && <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />}
                       </span>
                       <span
-                        className={`text-sm font-black break-words ${
-                          win.done ? 'line-through text-slate-600' : 'text-slate-900'
+                        className={`text-sm font-extrabold break-words ${
+                          win.done
+                            ? 'line-through text-slate-600 dark:text-slate-400'
+                            : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
                         {win.title}
@@ -884,7 +909,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       type="button"
                       onClick={() => onDeleteQuickWin(win.id)}
                       aria-label={`Delete quick win '${win.title}'`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-white shrink-0"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-[#131D33] shrink-0 transition"
                     >
                       <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                     </button>
@@ -913,7 +938,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 placeholder="Add a fast task (e.g. Reply to Sarah)..."
                 maxLength={160}
                 aria-label="Add quick win"
-                className="flex-1 min-w-0 min-h-[46px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-600 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="companion-input flex-1 min-w-0 min-h-[46px] rounded-[14px] px-3.5 py-2 text-sm font-semibold"
               />
               <button
                 type="submit"
@@ -929,7 +954,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
           {/* Vertical Day Timeline */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-black text-slate-900">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
                 {isViewingToday
                   ? 'Day timeline'
                   : new Date(
@@ -942,7 +967,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   playSound('pop');
                   onGoCapture();
                 }}
-                className="min-h-[44px] px-3 rounded-[14px] inline-flex items-center gap-1.5 text-xs font-black text-[#1D4ED8] hover:bg-[#E3EDFF]/70 whitespace-nowrap"
+                className="min-h-[44px] px-3 rounded-[14px] inline-flex items-center gap-1.5 text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#E3EDFF]/70 dark:hover:bg-[#192642] whitespace-nowrap transition"
               >
                 <Plus className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
                 <span>Add reminder</span>
@@ -958,15 +983,15 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 onAction={onGoCapture}
               />
             ) : timelineEntries.length === 0 ? (
-              <div className="chunky-card p-4 text-sm font-bold text-slate-600">
+              <div className="chunky-card p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
                 Everything else for today is in Overdue above.
               </div>
             ) : (
               <ul data-testid="day-timeline" className="space-y-3">
                 {timelineEntries.map((entry, idx) => (
                   <li key={entry.key} className="flex items-stretch gap-3">
-                    <div className="w-[68px] pt-4 text-right shrink-0">
-                      <span className="text-xs font-black tabular-nums text-slate-600">
+                    <div className="w-[68px] sm:w-[76px] pt-3.5 text-right shrink-0">
+                      <span className="text-xs font-black tabular-nums text-slate-600 dark:text-slate-400 leading-snug">
                         {entry.timeLabel}
                       </span>
                     </div>
@@ -985,7 +1010,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         style={{
                           backgroundColor: entry.isDone ? '#15803D' : '#1D4ED8',
                         }}
-                        className="relative z-10 w-11 h-11 rounded-full text-white flex items-center justify-center shadow-[0_3px_0_rgba(15,23,42,0.18)] transition active:translate-y-[2px]"
+                        className="relative z-10 w-11 h-11 rounded-full text-white flex items-center justify-center shadow-[0_3px_0_rgba(15,23,42,0.22)] transition active:translate-y-[2px]"
                       >
                         {entry.isDone ? (
                           <Check className="w-5 h-5 stroke-[3]" aria-hidden="true" />
@@ -998,7 +1023,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       {idx < timelineEntries.length - 1 && (
                         <span
                           aria-hidden="true"
-                          className="w-0.5 flex-1 bg-[#DCE6F8] mt-1.5 rounded-full"
+                          className="w-0.5 flex-1 bg-[#DCE6F8] dark:bg-[#243558] mt-1.5 rounded-full"
                         />
                       )}
                     </div>
@@ -1009,10 +1034,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
+                        <div className="min-w-0 space-y-1.5">
                           <p
                             className={`text-base font-black break-words ${
-                              entry.isDone ? 'line-through text-slate-600' : 'text-slate-900'
+                              entry.isDone
+                                ? 'line-through text-slate-600 dark:text-slate-400'
+                                : 'text-slate-900 dark:text-slate-100'
                             }`}
                           >
                             {entry.title}
@@ -1020,74 +1047,78 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
                           <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold tabular-nums">
                             {entry.isSnoozedFuture && entry.snoozedUntilMs && (
-                              <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 font-black">
+                              <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 font-black">
                                 Snoozed until {formatClockTime(entry.snoozedUntilMs)}
                               </span>
                             )}
 
                             {entry.snoozeCount > 0 && !entry.isDone && (
-                              <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5">
+                              <span className="rounded-full bg-slate-100 dark:bg-[#192642] text-slate-700 dark:text-slate-300 px-2.5 py-0.5">
                                 Snoozed {entry.snoozeCount} {entry.snoozeCount === 1 ? 'time' : 'times'}
                               </span>
                             )}
 
                             {entry.streak > 0 && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] border border-[#FED7AA] text-[#C2410C] px-2.5 py-0.5 font-black">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] dark:bg-[#2B190E] border border-[#FED7AA] dark:border-[#7C3A16] text-[#C2410C] dark:text-[#FDBA74] px-2.5 py-0.5 font-black">
                                 <span aria-hidden="true">🔥</span>
                                 {entry.streak}d
                               </span>
                             )}
 
                             {entry.reminder?.itemType === 'counted' && (entry.reminder.targetCount ?? 0) >= 2 && (
-                              <span className="rounded-full bg-[#DBEAFE] text-[#1D4ED8] px-2.5 py-0.5 font-black tabular-nums">
+                              <span className="rounded-full bg-[#DBEAFE] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 font-black tabular-nums">
                                 {entry.reminder.currentCount ?? 0}/{entry.reminder.targetCount}
                               </span>
                             )}
 
                             {entry.reminder?.itemType === 'repeating' && (
-                              <span className="rounded-full bg-[#F4F8FF] border border-[#DCE6F8] text-[#1D4ED8] px-2 py-0.5 font-black">
+                              <span className="rounded-full bg-[#F4F8FF] dark:bg-[#192642] border border-[#DCE6F8] dark:border-[#243558] text-[#1D4ED8] dark:text-[#93C5FD] px-2 py-0.5 font-black">
                                 Auto-resets
                               </span>
                             )}
 
                             {entry.reminder?.itemType === 'plan_ahead' && (
-                              <span className="rounded-full bg-[#FFEDD5] text-[#C2410C] px-2 py-0.5 font-black">
+                              <span className="rounded-full bg-[#FFEDD5] dark:bg-[#3A2111] text-[#C2410C] dark:text-[#FDBA74] px-2 py-0.5 font-black">
                                 Plan-ahead · {entry.reminder.leadDaysBefore ?? 5}d notice
                               </span>
                             )}
 
                             {entry.reminder?.todayMode === 'before_time' && (
-                              <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2 py-0.5 font-black">
+                              <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2 py-0.5 font-black">
                                 Before {formatClockTime(entry.reminder.dueAtMs)} · every{' '}
                                 {entry.reminder.repeatFrequencyMinutes ?? 30}m
                               </span>
                             )}
 
                             {entry.reminder?.todayMode === 'anytime' && (
-                              <span className="rounded-full bg-[#F4F8FF] border border-[#DCE6F8] text-[#1D4ED8] px-2 py-0.5 font-black">
+                              <span className="rounded-full bg-[#F4F8FF] dark:bg-[#192642] border border-[#DCE6F8] dark:border-[#243558] text-[#1D4ED8] dark:text-[#93C5FD] px-2 py-0.5 font-black">
                                 Anytime today
                               </span>
                             )}
 
                             {entry.reminder && (
-                              <span className="rounded-full bg-[#F4F8FF] border border-[#DCE6F8] text-slate-700 px-2 py-0.5 font-bold">
+                              <span className="rounded-full bg-[#F4F8FF] dark:bg-[#192642] border border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-300 px-2 py-0.5 font-bold">
                                 {formatDueWindowLabel('today', entry.reminder.dueWindowEndMs, nowTick)}
                               </span>
                             )}
 
                             {entry.reminder?.isVital && !entry.isDone && (
-                              <span className="text-[#1D4ED8] font-extrabold">· Morning plan</span>
+                              <span className="text-[#1D4ED8] dark:text-[#60A5FA] font-extrabold">
+                                · Morning plan
+                              </span>
                             )}
 
                             {entry.reminder && !isViewingToday && entry.reminder.todayMode !== 'anytime' && (
-                              <span className="text-slate-600">
+                              <span className="text-slate-600 dark:text-slate-400">
                                 · {formatExactTime(entry.reminder.dueAtMs)}
                               </span>
                             )}
                           </div>
 
                           {entry.reminder?.notes && (
-                            <p className="text-xs font-bold text-[#1D4ED8]">{entry.reminder.notes}</p>
+                            <p className="text-xs font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
+                              {entry.reminder.notes}
+                            </p>
                           )}
 
                           {entry.reminder?.itemType === 'counted' &&
@@ -1102,7 +1133,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>
-                                <span className="text-xs font-black text-[#1D4ED8] tabular-nums">
+                                <span className="text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA] tabular-nums">
                                   {entry.reminder.currentCount ?? 0} of {entry.reminder.targetCount}
                                 </span>
                                 <button
@@ -1127,7 +1158,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                             type="button"
                             onClick={() => onDeleteReminder(entry.reminder!.id)}
                             aria-label={`Delete '${entry.title}'`}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-[#E3EDFF]/60 shrink-0 transition"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-[#E3EDFF]/60 dark:hover:bg-[#192642] shrink-0 transition"
                           >
                             <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                           </button>

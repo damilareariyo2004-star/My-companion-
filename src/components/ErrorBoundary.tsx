@@ -24,21 +24,21 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0B0D10] text-[#F4F3EF] flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-2xl bg-[#13161B] border border-[#262B35] p-6 space-y-4">
-            <h1 className="font-display text-xl font-bold text-[#F4F3EF]">
+        <div className="min-h-screen bg-[#F0F6FF] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
+          <div className="chunky-card max-w-md w-full p-6 space-y-4">
+            <h1 className="text-xl font-black tracking-tight text-slate-900 dark:text-slate-100">
               Something interrupted Companion
             </h1>
-            <p className="text-sm text-[#9EA4B0] leading-relaxed">
+            <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
               Your locally saved captures and routines remain safe on this device.
             </p>
-            <p className="text-xs font-mono text-amber-400 break-words bg-[#0B0D10] p-3 rounded-xl border border-[#262B35]">
+            <p className="text-xs font-mono text-[#C2410C] dark:text-[#FDBA74] break-words bg-[#FFF7ED] dark:bg-[#29170F] p-3.5 rounded-[14px] border-2 border-[#FED7AA] dark:border-[#7C2D12]">
               {this.state.message}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full min-h-[48px] rounded-xl bg-[#F59E0B] text-[#0B0D10] font-semibold text-sm hover:bg-[#FBBF24] transition-colors"
+              className="chunky-btn chunky-btn-primary w-full min-h-[48px] text-sm font-black"
             >
               Reload Companion
             </button>

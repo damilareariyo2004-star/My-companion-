@@ -24,6 +24,7 @@ import {
 import { auth, firebaseConfig, googleProvider } from './firebase';
 import { classifyGoogleSignInError, type AuthErrorInfo } from './utils/authErrors';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useTheme } from './hooks/useTheme';
 import {
   deleteChatMessageInCloud,
   deletePlannerEntryInCloud,
@@ -161,6 +162,7 @@ function isAutostartMode(): boolean {
 
 export default function App() {
   const isOnline = useOnlineStatus();
+  const { themeMode, setThemeMode } = useTheme();
   const autostart = useMemo(() => isAutostartMode(), []);
 
   const [showSplash, setShowSplash] = useState(() => !autostart);
@@ -3528,7 +3530,7 @@ export default function App() {
 
   if (showSplash) {
     return (
-      <div className="min-h-screen bg-[#F0F6FF] text-slate-900">
+      <div className="min-h-screen bg-[#F0F6FF] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100">
         <SplashScreen onComplete={handleSplashDone} />
       </div>
     );
@@ -3538,10 +3540,12 @@ export default function App() {
     return (
       <div
         data-testid="companion-loading-screen"
-        className="min-h-screen bg-[#F0F6FF] text-slate-900 flex flex-col items-center justify-center gap-4 px-4"
+        className="min-h-screen bg-[#F0F6FF] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center gap-4 px-4"
       >
         <MascotAvatar mood="bouncing" tone="blue-on-white" className="w-16 h-16" />
-        <p className="text-sm font-black text-[#1D4ED8]">Opening your Companion space...</p>
+        <p className="text-sm font-black text-[#1D4ED8] dark:text-[#60A5FA]">
+          Opening your Companion space...
+        </p>
       </div>
     );
   }
@@ -3571,7 +3575,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F0F6FF] text-slate-900 flex flex-col relative">
+    <div className="min-h-screen bg-[#F0F6FF] dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 flex flex-col relative transition-colors duration-200">
       <WelcomeTourModal open={showTour && !showSplash} onFinish={handleFinishTour} />
 
       <ScreenHelpModal
@@ -3613,14 +3617,14 @@ export default function App() {
       />
 
       {/* Top Bar — Clean Chunky Brand Header */}
-      <header className="sticky top-0 z-30 h-16 bg-white border-b-2 border-[#DCE6F8]">
+      <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b-2 border-[#DCE6F8] dark:border-[#243558] transition-colors duration-200">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-6">
           <button
             type="button"
             onClick={() => handleSelectTab('capture')}
-            className="min-h-[44px] inline-flex items-center gap-2.5 text-lg font-black tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-2.5 text-lg font-black tracking-tight text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0"
           >
-            <CompanionLogo className="w-9 h-9 rounded-[14px]" />
+            <CompanionLogo className="w-9 h-9 rounded-[14px] shadow-sm" />
             <span>Companion</span>
           </button>
 
@@ -3633,22 +3637,22 @@ export default function App() {
                   type="button"
                   onClick={() => handleSelectTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-h-[44px] px-3.5 rounded-[14px] text-sm font-black transition whitespace-nowrap shrink-0 flex items-center gap-2 active:translate-y-[2px] ${
+                  className={`min-h-[44px] px-3.5 rounded-[14px] text-sm font-extrabold transition-all duration-150 whitespace-nowrap shrink-0 flex items-center gap-2 active:translate-y-[2px] ${
                     isActive
-                      ? 'bg-[#1D4ED8] text-white border-2 border-[#1E40AF]'
-                      : 'text-[#1D4ED8] hover:bg-[#E3EDFF]'
+                      ? 'bg-[#1D4ED8] text-white border-2 border-[#1E40AF] shadow-[0_2px_0_#1E3A8A]'
+                      : 'text-[#1D4ED8] dark:text-[#93C5FD] border-2 border-transparent hover:bg-[#E3EDFF] dark:hover:bg-[#192642]'
                   }`}
                 >
                   {item.icon}
                   <span>{item.label}</span>
                   {item.count !== undefined && item.count > 0 && (
                     <span
-                      className={`rounded-full text-white px-2 py-0.5 text-[11px] font-black tabular-nums leading-none ${
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-black tabular-nums leading-none ${
                         item.isOverdueBadge
-                          ? 'bg-[#C2410C]'
+                          ? 'bg-[#C2410C] text-white'
                           : isActive
                           ? 'bg-white text-[#1D4ED8]'
-                          : 'bg-[#1D4ED8]'
+                          : 'bg-[#1D4ED8] text-white'
                       }`}
                     >
                       {item.count}
@@ -3669,10 +3673,10 @@ export default function App() {
               }
               aria-label="Open settings"
               aria-current={activeTab === 'settings' ? 'page' : undefined}
-              className={`w-[44px] h-[44px] min-h-[44px] rounded-[14px] border-2 flex items-center justify-center transition active:translate-y-[2px] ${
+              className={`w-[44px] h-[44px] min-h-[44px] rounded-[14px] border-2 flex items-center justify-center transition-all duration-150 active:translate-y-[2px] ${
                 activeTab === 'settings'
-                  ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                  : 'bg-[#F0F6FF] border-[#DCE6F8] text-[#1D4ED8] hover:bg-[#E3EDFF]'
+                  ? 'bg-[#1D4ED8] border-[#1E40AF] text-white shadow-[0_2px_0_#1E3A8A]'
+                  : 'bg-[#F0F6FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#2A3E66] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#E3EDFF] dark:hover:bg-[#223458]'
               }`}
             >
               <Settings className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
@@ -3690,7 +3694,7 @@ export default function App() {
           {bannerMessage && (
             <div
               role="status"
-              className="chunky-card px-4 py-2.5 text-xs font-extrabold text-slate-800"
+              className="chunky-card px-4 py-2.5 text-xs font-extrabold text-slate-800 dark:text-slate-100"
             >
               {bannerMessage}
             </div>
@@ -3698,17 +3702,17 @@ export default function App() {
           {authErrorInfo && (
             <div
               role="alert"
-              className="chunky-card-orange px-4 py-3 text-xs font-extrabold text-[#C2410C] flex items-start justify-between gap-3"
+              className="chunky-card-orange px-4 py-3 text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74] flex items-start justify-between gap-3"
             >
               <div className="space-y-0.5 min-w-0">
                 <p className="font-black">{authErrorInfo.title}</p>
-                <p className="font-bold text-slate-700">{authErrorInfo.message}</p>
+                <p className="font-bold text-slate-700 dark:text-slate-300">{authErrorInfo.message}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setAuthErrorInfo(null)}
                 aria-label="Dismiss sign-in notice"
-                className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-[#C2410C] hover:bg-white/60 shrink-0"
+                className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-[#C2410C] dark:text-[#FDBA74] hover:bg-white/60 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -3718,17 +3722,17 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-32 md:pb-12">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-nav-safe">
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] lg:gap-8 items-start">
-          {/* Primary Active Screen with Smooth 450ms Page Transition */}
+          {/* Primary Active Screen with Snappy Page Transition */}
           <div className="min-w-0">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeTab}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
               >
                 {activeTab === 'capture' && (
                   <CaptureView
@@ -3926,6 +3930,8 @@ export default function App() {
                 {activeTab === 'settings' && (
                   <SettingsView
                     preferences={state.preferences}
+                    themeMode={themeMode}
+                    onChangeThemeMode={setThemeMode}
                     reminders={state.reminders}
                     routines={state.routines}
                     routineLogs={state.routineLogs}
@@ -3958,12 +3964,12 @@ export default function App() {
 
           {/* Desktop Live Companion Glance Rail */}
           <aside aria-label="Daily overview" className="hidden lg:block space-y-5 sticky top-24">
-            <div className="chunky-card p-4 flex items-center justify-between gap-3 border-[#93C5FD]">
+            <div className="chunky-card p-4 flex items-center justify-between gap-3 border-[#93C5FD] dark:border-[#2E4F8A]">
               <div className="flex items-center gap-2.5 min-w-0">
                 <MascotAvatar mood="idle" tone="blue-on-white" className="w-10 h-10 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-black text-slate-900">Ask Dot</p>
-                  <p className="text-xs font-bold text-slate-600 truncate">
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">Ask Dot</p>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 truncate">
                     Chat, draft, or solve a photo
                   </p>
                 </div>
@@ -3984,14 +3990,14 @@ export default function App() {
             </div>
 
             {activeTab !== 'routines' && activeSidebarRoutines.length > 0 && (
-              <div className="chunky-card p-5 space-y-3 border-[#1D4ED8]">
-                <p className="text-xs font-black text-[#1D4ED8] flex items-center gap-1.5">
+              <div className="chunky-card p-5 space-y-3 border-[#1D4ED8] dark:border-[#3B82F6]">
+                <p className="text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA] flex items-center gap-1.5">
                   <Bell className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
                   <span>Routine check-in</span>
                 </p>
                 {activeSidebarRoutines.slice(0, 2).map((p) => (
                   <div key={p.routine.id} className="space-y-2.5 pt-1">
-                    <p className="text-base font-black text-slate-900">
+                    <p className="text-base font-black text-slate-900 dark:text-slate-100">
                       Have you done {p.routine.title}?
                     </p>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -4028,11 +4034,13 @@ export default function App() {
             {activeTab !== 'today' && (
               <div className="chunky-card p-5 space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-base font-black text-slate-900">Today’s progress</h2>
+                  <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                    Today’s progress
+                  </h2>
                   <button
                     type="button"
                     onClick={() => handleSelectTab('today')}
-                    className="min-h-[44px] px-2 text-xs font-black text-[#1D4ED8] hover:text-[#2563EB]"
+                    className="min-h-[44px] px-2 text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA] hover:text-[#2563EB] dark:hover:text-[#93C5FD]"
                   >
                     Open Today
                   </button>
@@ -4046,10 +4054,10 @@ export default function App() {
                     strokeWidth={7}
                   />
                   <div className="min-w-0">
-                    <p className="text-base font-black text-slate-900 tabular-nums">
+                    <p className="text-base font-black text-slate-900 dark:text-slate-100 tabular-nums">
                       {todayStats.completed} of {todayStats.total} done
                     </p>
-                    <p className="text-xs text-slate-600 font-bold">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">
                       {todayStats.total === 0
                         ? 'Nothing scheduled yet'
                         : `${briefingSummary.todayTasks.length} ${
@@ -4074,21 +4082,23 @@ export default function App() {
                         return (
                           <li
                             key={r.id}
-                            className={`rounded-[14px] border-2 px-3.5 py-2.5 flex items-center justify-between gap-2 ${
+                            className={`rounded-[14px] border-2 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors ${
                               isOverdue
-                                ? 'bg-[#FFF7ED] border-[#FED7AA]'
-                                : 'bg-[#F0F6FF] border-[#DCE6F8]'
+                                ? 'bg-[#FFF7ED] dark:bg-[#2B190E] border-[#FED7AA] dark:border-[#7C3A16]'
+                                : 'bg-[#F0F6FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558]'
                             }`}
                           >
                             <div className="min-w-0">
-                              <p className="text-xs font-black text-slate-900 truncate">{r.title}</p>
+                              <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
+                                {r.title}
+                              </p>
                               <p
-                                className={`text-[11px] font-extrabold tabular-nums ${
+                                className={`text-[11px] font-bold tabular-nums ${
                                   isOverdue
-                                    ? 'text-[#C2410C]'
+                                    ? 'text-[#C2410C] dark:text-[#FDBA74]'
                                     : snoozedFuture
-                                    ? 'text-[#1D4ED8]'
-                                    : 'text-slate-600'
+                                    ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                                    : 'text-slate-600 dark:text-slate-400'
                                 }`}
                               >
                                 {snoozedFuture && r.snoozedUntilMs
@@ -4102,7 +4112,7 @@ export default function App() {
                               type="button"
                               onClick={() => handleToggleReminderDone(r.id)}
                               aria-label={`Complete '${r.title}'`}
-                              className="min-h-[44px] min-w-[44px] rounded-[14px] bg-white border-2 border-[#DCE6F8] text-[#1D4ED8] hover:border-[#15803D] hover:bg-[#DCFCE7] hover:text-[#15803D] flex items-center justify-center shrink-0 transition"
+                              className="min-h-[44px] min-w-[44px] rounded-[14px] bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#2E436E] text-[#1D4ED8] dark:text-[#60A5FA] hover:border-[#15803D] hover:bg-[#DCFCE7] dark:hover:bg-[#0F291E] hover:text-[#15803D] dark:hover:text-[#4ADE80] flex items-center justify-center shrink-0 transition"
                             >
                               <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />
                             </button>
@@ -4117,14 +4127,16 @@ export default function App() {
             {activeTab !== 'settings' && (
               <div className="chunky-card p-5 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-black text-slate-900">Morning summary</h2>
-                  <span className="tabular-nums text-xs font-black text-[#1D4ED8]">
+                  <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                    Morning summary
+                  </h2>
+                  <span className="tabular-nums text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA]">
                     {state.preferences.morningBriefingEnabled === false
                       ? 'Off'
                       : formatTimeOfDay12h(state.preferences.morningBriefingTime)}
                   </span>
                 </div>
-                <p className="text-xs font-bold text-slate-600 leading-relaxed">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
                   {todayStats.total > 0 && todayStats.completed === todayStats.total
                     ? 'All caught up! Everything scheduled for today is checked off.'
                     : briefingSummary.body}
@@ -4132,7 +4144,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleSelectTab('settings')}
-                  className="min-h-[44px] text-xs font-black text-[#1D4ED8] hover:text-[#2563EB]"
+                  className="min-h-[44px] text-xs font-black text-[#1D4ED8] dark:text-[#60A5FA] hover:text-[#2563EB] dark:hover:text-[#93C5FD]"
                 >
                   Settings &amp; alerts →
                 </button>
@@ -4142,8 +4154,12 @@ export default function App() {
             {activeTab !== 'progress' && (
               <div className="chunky-card p-5 flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-black text-slate-900">Weekly progress</h2>
-                  <p className="text-xs font-bold text-slate-600">Review streaks &amp; badges</p>
+                  <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                    Weekly progress
+                  </h2>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                    Review streaks &amp; badges
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -4162,7 +4178,7 @@ export default function App() {
       <nav
         aria-label="Mobile navigation"
         data-testid="floating-pill-tabbar"
-        className="md:hidden fixed bottom-3 left-3 right-3 z-40 rounded-full bg-white border-2 border-[#DCE6F8] shadow-[0_4px_0_#DCE6F8] px-2 pb-safe"
+        className="md:hidden fixed bottom-3 left-3 right-3 z-40 rounded-full bg-white/95 dark:bg-[#131D33]/95 backdrop-blur-md border-2 border-[#DCE6F8] dark:border-[#243558] shadow-[0_4px_0_#DCE6F8,0_12px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_4px_0_#070D19,0_12px_28px_rgba(0,0,0,0.45)] px-2 pb-safe transition-colors duration-200"
       >
         <div className="grid grid-cols-5 min-h-[68px] py-1.5 items-center">
           {/* Tab 1: Home */}
@@ -4176,14 +4192,16 @@ export default function App() {
               className={`px-3.5 py-1 rounded-full inline-flex items-center justify-center relative transition-colors ${
                 activeTab === 'capture'
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'text-[#1D4ED8]'
+                  : 'text-[#1D4ED8] dark:text-[#60A5FA]'
               }`}
             >
               <Home className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </span>
             <span
               className={`text-[11px] leading-none whitespace-nowrap ${
-                activeTab === 'capture' ? 'font-black text-[#1D4ED8]' : 'font-semibold text-slate-700'
+                activeTab === 'capture'
+                  ? 'font-black text-[#1D4ED8] dark:text-[#60A5FA]'
+                  : 'font-semibold text-slate-700 dark:text-slate-300'
               }`}
             >
               Home
@@ -4201,7 +4219,7 @@ export default function App() {
               className={`px-3.5 py-1 rounded-full inline-flex items-center justify-center relative transition-colors ${
                 activeTab === 'today'
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'text-[#1D4ED8]'
+                  : 'text-[#1D4ED8] dark:text-[#60A5FA]'
               }`}
             >
               <CalendarCheck2 className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
@@ -4209,7 +4227,7 @@ export default function App() {
                 <span
                   key={todayStats.overdueCount}
                   data-testid="today-overdue-badge"
-                  className="animate-badge-pop absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-[#C2410C] text-white text-[10px] font-black px-1 flex items-center justify-center tabular-nums border-2 border-white"
+                  className="animate-badge-pop absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-[#C2410C] text-white text-[10px] font-black px-1 flex items-center justify-center tabular-nums border-2 border-white dark:border-[#131D33]"
                 >
                   {todayStats.overdueCount}
                 </span>
@@ -4217,21 +4235,23 @@ export default function App() {
             </span>
             <span
               className={`text-[11px] leading-none whitespace-nowrap ${
-                activeTab === 'today' ? 'font-black text-[#1D4ED8]' : 'font-semibold text-slate-700'
+                activeTab === 'today'
+                  ? 'font-black text-[#1D4ED8] dark:text-[#60A5FA]'
+                  : 'font-semibold text-slate-700 dark:text-slate-300'
               }`}
             >
               Today
             </span>
           </button>
 
-          {/* Raised Center Mic Orb Button (unchanged) */}
+          {/* Raised Center Mic Orb Button */}
           <div className="flex items-center justify-center">
             <button
               type="button"
               onClick={handleCenterMicTap}
               aria-label="Speak a reminder"
               data-testid="tabbar-center-mic"
-              className="-mt-6 w-14 h-14 rounded-full bg-[#1D4ED8] text-white border-2 border-[#1E40AF] shadow-[0_4px_0_#1E3A8A] ring-4 ring-white flex items-center justify-center active:translate-y-[3px] transition"
+              className="-mt-6 w-14 h-14 rounded-full bg-[#1D4ED8] text-white border-2 border-[#1E40AF] shadow-[0_4px_0_#1E3A8A] ring-4 ring-[#F0F6FF] dark:ring-[#0B1220] flex items-center justify-center active:translate-y-[3px] transition"
             >
               <Mic className="w-6 h-6" strokeWidth={2.2} aria-hidden="true" />
             </button>
@@ -4248,14 +4268,16 @@ export default function App() {
               className={`px-3.5 py-1 rounded-full inline-flex items-center justify-center relative transition-colors ${
                 activeTab === 'brain-dump'
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'text-[#1D4ED8]'
+                  : 'text-[#1D4ED8] dark:text-[#60A5FA]'
               }`}
             >
               <Layers className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </span>
             <span
               className={`text-[11px] leading-none whitespace-nowrap ${
-                activeTab === 'brain-dump' ? 'font-black text-[#1D4ED8]' : 'font-semibold text-slate-700'
+                activeTab === 'brain-dump'
+                  ? 'font-black text-[#1D4ED8] dark:text-[#60A5FA]'
+                  : 'font-semibold text-slate-700 dark:text-slate-300'
               }`}
             >
               Brain Dump
@@ -4273,19 +4295,21 @@ export default function App() {
               className={`px-3.5 py-1 rounded-full inline-flex items-center justify-center relative transition-colors ${
                 activeTab === 'routines'
                   ? 'bg-[#1D4ED8] text-white'
-                  : 'text-[#1D4ED8]'
+                  : 'text-[#1D4ED8] dark:text-[#60A5FA]'
               }`}
             >
               <Repeat className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
               {dueRoutinesNowCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-[#1D4ED8] text-white text-[10px] font-black px-1 flex items-center justify-center tabular-nums border-2 border-white">
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] rounded-full bg-[#1D4ED8] text-white text-[10px] font-black px-1 flex items-center justify-center tabular-nums border-2 border-white dark:border-[#131D33]">
                   {dueRoutinesNowCount}
                 </span>
               )}
             </span>
             <span
               className={`text-[11px] leading-none whitespace-nowrap ${
-                activeTab === 'routines' ? 'font-black text-[#1D4ED8]' : 'font-semibold text-slate-700'
+                activeTab === 'routines'
+                  ? 'font-black text-[#1D4ED8] dark:text-[#60A5FA]'
+                  : 'font-semibold text-slate-700 dark:text-slate-300'
               }`}
             >
               Routines

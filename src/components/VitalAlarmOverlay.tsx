@@ -32,16 +32,16 @@ export const VitalAlarmOverlay: React.FC<VitalAlarmOverlayProps> = ({
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="vital-alarm-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 dark:bg-black/75 backdrop-blur-[2px] p-4"
     >
-      <div className="w-full max-w-md rounded-[18px] bg-white border-2 border-[#FED7AA] shadow-[0_4px_0_#FDBA74] overflow-hidden">
+      <div className="w-full max-w-md rounded-[20px] bg-white dark:bg-[#131D33] border-2 border-[#FED7AA] dark:border-[#7C2D12] shadow-[0_4px_0_#FDBA74] dark:shadow-[0_4px_0_#7C2D12] overflow-hidden">
         <div className="bg-[#C2410C] text-white p-6 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-black uppercase tracking-wider">
               <BellRing className="w-4 h-4 animate-bounce" strokeWidth={2.2} aria-hidden="true" />
               <span>Vital Alarm</span>
             </span>
-            <span className="rounded-full bg-white text-[#C2410C] px-3 py-1 text-xs font-black">
+            <span className="rounded-full bg-white dark:bg-[#192642] text-[#C2410C] dark:text-[#FDBA74] px-3 py-1 text-xs font-black">
               {subStatus}
             </span>
           </div>
@@ -65,7 +65,7 @@ export const VitalAlarmOverlay: React.FC<VitalAlarmOverlayProps> = ({
           </div>
         </div>
 
-        <div className="p-6 space-y-3 bg-white">
+        <div className="p-6 space-y-3 bg-white dark:bg-[#131D33]">
           <button
             type="button"
             onClick={() => onDone(reminder.id)}

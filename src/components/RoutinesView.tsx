@@ -144,16 +144,20 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
       <div data-testid="routine-heatmap-card" className="chunky-card p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-black text-slate-900">12-week history</h2>
-            <p className="text-xs font-bold text-slate-600">
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+              12-week history
+            </h2>
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
               {routine.title} · {stats.doneCountInWindow} done · {stats.missedCountInWindow} missed
             </p>
           </div>
           <div className="text-right">
-            <p className="text-2xl font-black text-[#1D4ED8] tabular-nums">
+            <p className="text-2xl font-black text-[#1D4ED8] dark:text-[#93C5FD] tabular-nums">
               {stats.consistencyPercent}%
             </p>
-            <p className="text-[11px] font-extrabold text-slate-600">Consistency</p>
+            <p className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+              Consistency
+            </p>
           </div>
         </div>
 
@@ -172,7 +176,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                   className={`min-h-[44px] rounded-[14px] px-3.5 py-1.5 text-xs font-black border-2 transition ${
                     active
                       ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                      : 'bg-[#F0F6FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                      : 'bg-[#F0F6FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                   }`}
                 >
                   {r.title}
@@ -188,26 +192,30 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
               key={`${dayLabel}-${dayIdx}`}
               className="grid grid-cols-[16px_repeat(12,minmax(0,1fr))] gap-1.5 items-center"
             >
-              <span className="text-[10px] font-black text-slate-600 text-center select-none">
+              <span className="text-[10px] font-black text-slate-600 dark:text-slate-400 text-center select-none">
                 {dayLabel}
               </span>
               {weeks.map((week, wIdx) => {
                 const cell = week[dayIdx];
                 if (!cell) return <div key={wIdx} />;
-                let cls = 'bg-slate-100';
-                if (cell.state === 'done') cls = 'bg-[#15803D]';
-                else if (cell.state === 'missed') cls = 'bg-[#FED7AA]';
-                else if (cell.state === 'skipped') cls = 'bg-[#93C5FD]';
-                else if (cell.state === 'rest') cls = 'bg-[#DBEAFE] border border-[#93C5FD]';
-                else if (cell.state === 'pending') cls = 'bg-[#E3EDFF] border border-[#1D4ED8]/40';
-                else if (cell.state === 'future') cls = 'bg-slate-50 opacity-50';
+                let cls = 'bg-slate-100 dark:bg-[#192642]';
+                if (cell.state === 'done') cls = 'bg-[#15803D] dark:bg-[#22C55E]';
+                else if (cell.state === 'missed') cls = 'bg-[#FED7AA] dark:bg-[#9A3412]';
+                else if (cell.state === 'skipped') cls = 'bg-[#93C5FD] dark:bg-[#2563EB]';
+                else if (cell.state === 'rest')
+                  cls = 'bg-[#DBEAFE] dark:bg-[#1E325C] border border-[#93C5FD] dark:border-[#3B82F6]/50';
+                else if (cell.state === 'pending')
+                  cls = 'bg-[#E3EDFF] dark:bg-[#1E325C] border border-[#1D4ED8]/40 dark:border-[#60A5FA]/50';
+                else if (cell.state === 'future') cls = 'bg-slate-50 dark:bg-[#0F172A] opacity-50';
 
                 return (
                   <div
                     key={cell.dateKey}
                     title={`${cell.dateKey}: ${cell.state}`}
                     className={`aspect-square w-full rounded-[5px] ${cls} ${
-                      cell.isToday ? 'ring-2 ring-[#1D4ED8] ring-offset-1' : ''
+                      cell.isToday
+                        ? 'ring-2 ring-[#1D4ED8] dark:ring-[#60A5FA] ring-offset-1 ring-offset-white dark:ring-offset-[#131D33]'
+                        : ''
                     }`}
                   />
                 );
@@ -216,27 +224,33 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[11px] font-extrabold text-slate-600 pt-1">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] font-extrabold text-slate-600 dark:text-slate-300 pt-1">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm bg-[#15803D]" aria-hidden="true" />
+            <span className="w-3 h-3 rounded-sm bg-[#15803D] dark:bg-[#22C55E]" aria-hidden="true" />
             Done
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm bg-[#FED7AA]" aria-hidden="true" />
+            <span className="w-3 h-3 rounded-sm bg-[#FED7AA] dark:bg-[#9A3412]" aria-hidden="true" />
             Missed
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm bg-[#93C5FD]" aria-hidden="true" />
+            <span className="w-3 h-3 rounded-sm bg-[#93C5FD] dark:bg-[#2563EB]" aria-hidden="true" />
             Skip day
           </span>
           {sundayRestEnabled && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-sm bg-[#DBEAFE] border border-[#93C5FD]" aria-hidden="true" />
+              <span
+                className="w-3 h-3 rounded-sm bg-[#DBEAFE] dark:bg-[#1E325C] border border-[#93C5FD] dark:border-[#3B82F6]/50"
+                aria-hidden="true"
+              />
               Rest
             </span>
           )}
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-sm border-2 border-[#1D4ED8] bg-white" aria-hidden="true" />
+            <span
+              className="w-3 h-3 rounded-sm border-2 border-[#1D4ED8] dark:border-[#60A5FA] bg-white dark:bg-[#131D33]"
+              aria-hidden="true"
+            />
             Today
           </span>
         </div>
@@ -261,7 +275,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
         <div
           data-testid="routine-detail-header"
           style={{ backgroundColor: colorOpt.hex }}
-          className="rounded-[18px] border-2 border-black/10 shadow-[0_4px_0_rgba(15,23,42,0.18)] text-white p-5 sm:p-6 space-y-5"
+          className="rounded-[18px] border-2 border-black/15 dark:border-white/15 shadow-[0_4px_0_rgba(15,23,42,0.22)] text-white p-5 sm:p-6 space-y-5"
         >
           <div className="flex items-center justify-between gap-3">
             <button
@@ -362,10 +376,14 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
         {renderHeatmapGrid(detailRoutine)}
 
         <div className="chunky-card p-5 sm:p-6 space-y-4">
-          <h2 className="text-base font-black text-slate-900">Routine settings</h2>
+          <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+            Routine settings
+          </h2>
 
           <div className="space-y-2">
-            <p className="text-xs font-extrabold text-slate-600">Routine color</p>
+            <p className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
+              Routine color
+            </p>
             <div className="flex flex-wrap gap-2.5">
               {ROUTINE_COLORS.map((c) => {
                 const active = c.hex.toLowerCase() === colorOpt.hex.toLowerCase();
@@ -381,7 +399,9 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                     aria-pressed={active}
                     style={{ backgroundColor: c.hex }}
                     className={`w-11 h-11 rounded-full flex items-center justify-center text-white transition ${
-                      active ? 'ring-3 ring-offset-2 ring-slate-900 scale-105' : 'opacity-80 hover:opacity-100'
+                      active
+                        ? 'ring-3 ring-offset-2 ring-slate-900 dark:ring-slate-100 ring-offset-white dark:ring-offset-[#131D33] scale-105'
+                        : 'opacity-80 hover:opacity-100'
                     }`}
                   >
                     {active && <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />}
@@ -393,7 +413,10 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="detail-default-snooze" className="block text-xs font-extrabold text-slate-600 mb-1.5">
+              <label
+                htmlFor="detail-default-snooze"
+                className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1.5"
+              >
                 Default snooze length
               </label>
               <select
@@ -402,7 +425,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                 onChange={(e) =>
                   onUpdateRoutine(detailRoutine.id, { defaultSnoozeMinutes: Number(e.target.value) })
                 }
-                className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-4 py-2 text-sm font-bold text-slate-900"
+                className="companion-input w-full min-h-[44px] px-4 py-2 text-sm font-bold"
               >
                 {DEFAULT_SNOOZE_OPTIONS.map((m) => (
                   <option key={m} value={m}>
@@ -413,7 +436,10 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
             </div>
 
             <div>
-              <label htmlFor="detail-time-edit" className="block text-xs font-extrabold text-slate-600 mb-1.5">
+              <label
+                htmlFor="detail-time-edit"
+                className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1.5"
+              >
                 Daily time
               </label>
               <input
@@ -425,7 +451,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                     onUpdateRoutine(detailRoutine.id, { timeOfDay: e.target.value });
                   }
                 }}
-                className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-4 py-2 text-sm font-bold text-slate-900"
+                className="companion-input w-full min-h-[44px] px-4 py-2 text-sm font-bold"
               />
             </div>
           </div>
@@ -455,12 +481,14 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
     <section aria-label="Routines" className="space-y-5">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-0.5">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+        <div className="space-y-1">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
             Daily Habits &amp; Streaks
           </p>
-          <h1 className="text-3xl font-black tracking-tight text-slate-900">Routines</h1>
-          <p className="text-sm font-bold text-slate-600">
+          <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100">
+            Routines
+          </h1>
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
             Things you do every day — finish one to grow your streak.
           </p>
         </div>
@@ -483,7 +511,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div
-              className={`w-14 h-14 rounded-[14px] bg-[#FFF7ED] border-2 border-[#FED7AA] flex items-center justify-center shrink-0 ${
+              className={`w-14 h-14 rounded-[14px] bg-[#FFF7ED] dark:bg-[#29170F] border-2 border-[#FED7AA] dark:border-[#7C2D12] flex items-center justify-center shrink-0 ${
                 animateFlame ? 'animate-flame-sparkle' : ''
               }`}
             >
@@ -492,10 +520,10 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
               </span>
             </div>
             <div>
-              <p className="text-xs font-black uppercase tracking-wider text-[#C2410C]">
+              <p className="text-xs font-black uppercase tracking-wider text-[#C2410C] dark:text-[#FDBA74]">
                 Current streak
               </p>
-              <p className="text-3xl font-black text-slate-900 tabular-nums leading-tight">
+              <p className="text-3xl font-black text-slate-900 dark:text-slate-100 tabular-nums leading-tight">
                 {topCurrentStreak} {topCurrentStreak === 1 ? 'day' : 'days'}
               </p>
             </div>
@@ -516,15 +544,19 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-4 py-2.5">
-            <p className="text-[11px] font-extrabold text-slate-600">Best streak</p>
-            <p className="text-lg font-black text-slate-900 tabular-nums">
+          <div className="companion-subcard px-4 py-2.5">
+            <p className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+              Best streak
+            </p>
+            <p className="text-lg font-black text-slate-900 dark:text-slate-100 tabular-nums">
               {topBestStreak} {topBestStreak === 1 ? 'day' : 'days'}
             </p>
           </div>
-          <div className="rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-4 py-2.5">
-            <p className="text-[11px] font-extrabold text-slate-600">Skip days left</p>
-            <p className="text-lg font-black text-[#1D4ED8] tabular-nums">
+          <div className="companion-subcard px-4 py-2.5">
+            <p className="text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+              Skip days left
+            </p>
+            <p className="text-lg font-black text-[#1D4ED8] dark:text-[#93C5FD] tabular-nums">
               {routines.length === 0 ? 1 : totalSkipsLeft} this week
             </p>
           </div>
@@ -550,17 +582,19 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
                   <Award className="w-6 h-6" strokeWidth={2.2} aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">30-Day Challenge</h2>
-                  <p className="text-xs font-bold text-slate-600">
+                  <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                    30-Day Challenge
+                  </h2>
+                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                     Pick one habit to focus on for 30 days.
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-3 py-1 text-xs font-black shrink-0">
+              <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-3 py-1 text-xs font-black shrink-0">
                 Not started
               </span>
             </div>
@@ -580,7 +614,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                     className={`min-h-[44px] rounded-[14px] px-3.5 text-xs font-black border-2 transition ${
                       challengeHabitDraft === preset
                         ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                        : 'bg-[#F0F6FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                        : 'bg-[#F0F6FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                     }`}
                   >
                     {preset}
@@ -590,7 +624,10 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
 
             <div className="space-y-2.5">
               <div>
-                <label htmlFor="challenge-habit-input" className="block text-xs font-extrabold text-slate-600 mb-1">
+                <label
+                  htmlFor="challenge-habit-input"
+                  className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1"
+                >
                   One habit
                 </label>
                 <input
@@ -600,11 +637,14 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                   onChange={(e) => setChallengeHabitDraft(e.target.value)}
                   placeholder="e.g. Read 10 pages every evening"
                   maxLength={120}
-                  className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                  className="companion-input w-full min-h-[44px] px-3.5 py-2 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
                 />
               </div>
               <div>
-                <label htmlFor="challenge-why-input" className="block text-xs font-extrabold text-slate-600 mb-1">
+                <label
+                  htmlFor="challenge-why-input"
+                  className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1"
+                >
                   Why it matters
                 </label>
                 <input
@@ -614,7 +654,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                   onChange={(e) => setChallengeWhyDraft(e.target.value)}
                   placeholder="So I wind down calm and sleep deeper"
                   maxLength={240}
-                  className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                  className="companion-input w-full min-h-[44px] px-3.5 py-2 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
                 />
               </div>
             </div>
@@ -645,22 +685,22 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-[11px] font-black">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-[11px] font-black">
                         <Award className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                         30-Day Challenge
                       </span>
                       <span
                         data-testid="challenge-day-label"
-                        className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 text-[11px] font-black tabular-nums"
+                        className="rounded-full bg-[#DCFCE7] dark:bg-[#14532D] text-[#15803D] dark:text-[#86EFAC] px-2.5 py-0.5 text-[11px] font-black tabular-nums"
                       >
                         Day {dayNum} of 30
                       </span>
                     </div>
-                    <h2 className="text-lg font-black text-slate-900 pt-1 break-words">
+                    <h2 className="text-lg font-black text-slate-900 dark:text-slate-100 pt-1 break-words">
                       {challenge30.habitTitle}
                     </h2>
                     {challenge30.whyItMatters && (
-                      <p className="text-xs font-bold text-slate-600">
+                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                         Why it matters: {challenge30.whyItMatters}
                       </p>
                     )}
@@ -673,7 +713,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                       onResetChallenge();
                     }}
                     aria-label="Reset 30-Day Challenge"
-                    className="min-h-[44px] min-w-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] text-[#1D4ED8] hover:bg-[#E3EDFF] flex items-center justify-center shrink-0"
+                    className="min-h-[44px] min-w-[44px] rounded-[14px] bg-[#F0F6FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#243558] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C] flex items-center justify-center shrink-0 transition"
                   >
                     <RotateCcw className="w-4 h-4" strokeWidth={2.2} />
                   </button>
@@ -703,7 +743,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                           className={`aspect-square rounded-full border-2 flex items-center justify-center text-xs font-black transition active:scale-95 ${
                             doneToday
                               ? 'bg-[#15803D] border-[#166534] text-white shadow-[0_3px_0_#166534]'
-                              : 'bg-[#E3EDFF] border-[#1D4ED8] text-[#1D4ED8] ring-2 ring-[#93C5FD] ring-offset-1 hover:bg-[#DBEAFE]'
+                              : 'bg-[#E3EDFF] dark:bg-[#1E325C] border-[#1D4ED8] dark:border-[#60A5FA] text-[#1D4ED8] dark:text-[#93C5FD] ring-2 ring-[#93C5FD] dark:ring-[#3B82F6] ring-offset-1 ring-offset-white dark:ring-offset-[#131D33] hover:bg-[#DBEAFE] dark:hover:bg-[#274074]'
                           }`}
                         >
                           {doneToday ? (
@@ -722,7 +762,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                         className={`aspect-square rounded-full border-2 flex items-center justify-center text-xs font-black tabular-nums ${
                           isFilled
                             ? 'bg-[#15803D] border-[#166534] text-white'
-                            : 'bg-[#F0F6FF] border-[#DCE6F8] text-slate-600'
+                            : 'bg-[#F0F6FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         {isFilled ? (
@@ -740,7 +780,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                     type="button"
                     onClick={() => onToggleChallengeToday()}
                     className={`chunky-btn w-full text-xs font-black inline-flex items-center justify-center gap-1.5 ${
-                      doneToday ? 'chunky-btn-soft text-[#15803D]' : 'chunky-btn-done'
+                      doneToday ? 'chunky-btn-soft text-[#15803D] dark:text-[#86EFAC]' : 'chunky-btn-done'
                     }`}
                   >
                     <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />
@@ -751,14 +791,14 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                 {isComplete30 && (
                   <div
                     data-testid="challenge-reflection-card"
-                    className="rounded-[18px] bg-[#E3EDFF] border-2 border-[#93C5FD] p-4 space-y-3"
+                    className="rounded-[18px] bg-[#E3EDFF] dark:bg-[#1E325C] border-2 border-[#93C5FD] dark:border-[#3B82F6]/60 p-4 space-y-3"
                   >
-                    <p className="text-sm font-black text-[#1D4ED8]">
+                    <p className="text-sm font-black text-[#1D4ED8] dark:text-[#93C5FD]">
                       30 days reached! How did your challenge go?
                     </p>
 
                     <div className="space-y-1.5">
-                      <p className="text-xs font-extrabold text-slate-700">
+                      <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
                         Did you complete the challenge?
                       </p>
                       <div className="grid grid-cols-2 gap-2">
@@ -788,7 +828,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <p className="text-xs font-extrabold text-slate-700">
+                      <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
                         Will you try it next month?
                       </p>
                       <div className="grid grid-cols-2 gap-2">
@@ -838,7 +878,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
             <div className="space-y-1">
               <p
                 className={`text-xs font-black flex items-center gap-1.5 ${
-                  isOverdue ? 'text-[#C2410C]' : 'text-[#1D4ED8]'
+                  isOverdue ? 'text-[#C2410C] dark:text-[#FDBA74]' : 'text-[#1D4ED8] dark:text-[#93C5FD]'
                 }`}
               >
                 <BellRing className="w-4 h-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
@@ -850,14 +890,16 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                   {prompt.attempts > 0 ? ` · Try #${prompt.attempts + 1}` : ''}
                 </span>
               </p>
-              <h2 className="text-xl font-black text-slate-900">
+              <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">
                 Have you done {prompt.routine.title}?
               </h2>
             </div>
 
             {snoozeCount >= 3 ? (
-              <div className="rounded-[14px] bg-[#E3EDFF] border-2 border-[#DCE6F8] p-3.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-black text-[#1D4ED8]">Do it now, or skip today?</span>
+              <div className="rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-3.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-black text-[#1D4ED8] dark:text-[#93C5FD]">
+                  Do it now, or skip today?
+                </span>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -913,11 +955,16 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
       {/* Add Daily Routine Form */}
       {showAddForm && (
         <form onSubmit={handleSubmit} className="chunky-card p-5 space-y-4">
-          <h2 className="text-base font-black text-slate-900">Add a daily routine</h2>
+          <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+            Add a daily routine
+          </h2>
 
           <div className="space-y-3">
             <div>
-              <label htmlFor="routine-title" className="block text-xs font-extrabold text-slate-600 mb-1.5">
+              <label
+                htmlFor="routine-title"
+                className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1.5"
+              >
                 What do you want to do every day?
               </label>
               <input
@@ -929,13 +976,16 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                 placeholder="e.g. Take evening vitamins"
                 maxLength={160}
                 required
-                className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-4 py-2.5 text-base font-bold text-slate-900 placeholder:text-slate-500 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="companion-input w-full min-h-[44px] px-4 py-2.5 text-base font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label htmlFor="routine-time" className="block text-xs font-extrabold text-slate-600 mb-1.5">
+                <label
+                  htmlFor="routine-time"
+                  className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1.5"
+                >
                   Daily time
                 </label>
                 <input
@@ -944,19 +994,22 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                   value={timeOfDay}
                   onChange={(e) => setTimeOfDay(e.target.value)}
                   required
-                  className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] px-4 py-2.5 text-base font-bold text-slate-900 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                  className="companion-input w-full min-h-[44px] px-4 py-2.5 text-base font-bold"
                 />
               </div>
 
               <div>
-                <label htmlFor="routine-repeat" className="block text-xs font-extrabold text-slate-600 mb-1.5">
+                <label
+                  htmlFor="routine-repeat"
+                  className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1.5"
+                >
                   Ask again if busy
                 </label>
                 <select
                   id="routine-repeat"
                   value={repeatMinutes}
                   onChange={(e) => setRepeatMinutes(Number(e.target.value))}
-                  className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] pl-4 pr-8 py-2.5 text-sm font-bold text-slate-900 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                  className="companion-input w-full min-h-[44px] pl-4 pr-8 py-2.5 text-sm font-bold"
                 >
                   {REPEAT_OPTIONS.map((mins) => (
                     <option key={mins} value={mins}>
@@ -967,14 +1020,17 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
               </div>
 
               <div>
-                <label htmlFor="routine-snooze" className="block text-xs font-extrabold text-slate-600 mb-1.5">
+                <label
+                  htmlFor="routine-snooze"
+                  className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1.5"
+                >
                   Default snooze
                 </label>
                 <select
                   id="routine-snooze"
                   value={defaultSnoozeMinutes}
                   onChange={(e) => setDefaultSnoozeMinutes(Number(e.target.value))}
-                  className="w-full min-h-[44px] rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] pl-4 pr-8 py-2.5 text-sm font-bold text-slate-900 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                  className="companion-input w-full min-h-[44px] pl-4 pr-8 py-2.5 text-sm font-bold"
                 >
                   {DEFAULT_SNOOZE_OPTIONS.map((mins) => (
                     <option key={mins} value={mins}>
@@ -986,7 +1042,9 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-extrabold text-slate-600">Routine color</p>
+              <p className="text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                Routine color
+              </p>
               <div className="flex flex-wrap gap-2">
                 {ROUTINE_COLORS.map((c) => {
                   const active = c.hex === selectedColor;
@@ -1002,7 +1060,9 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                       aria-pressed={active}
                       style={{ backgroundColor: c.hex }}
                       className={`w-11 h-11 rounded-full flex items-center justify-center text-white transition ${
-                        active ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'opacity-75 hover:opacity-100'
+                        active
+                          ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-slate-100 ring-offset-white dark:ring-offset-[#131D33] scale-105'
+                          : 'opacity-75 hover:opacity-100'
                       }`}
                     >
                       {active && <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />}
@@ -1026,7 +1086,9 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
 
       {/* Routine Cards */}
       <div className="space-y-3">
-        <h2 className="text-base font-black text-slate-900">Your daily routines</h2>
+        <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+          Your daily routines
+        </h2>
         {routines.length === 0 ? (
           <EmptyStateIllustration
             variant="routines"
@@ -1089,25 +1151,31 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span
-                              className={`text-base font-black group-hover:text-[#1D4ED8] transition truncate ${
-                                routine.active ? 'text-slate-900' : 'text-slate-500'
+                              className={`text-base font-black group-hover:text-[#1D4ED8] dark:group-hover:text-[#93C5FD] transition truncate ${
+                                routine.active
+                                  ? 'text-slate-900 dark:text-slate-100'
+                                  : 'text-slate-500 dark:text-slate-400'
                               }`}
                             >
                               {routine.title}
                             </span>
-                            <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-[#1D4ED8] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                            <ChevronRight
+                              className="w-4 h-4 text-slate-500 dark:text-slate-400 group-hover:text-[#1D4ED8] dark:group-hover:text-[#93C5FD] shrink-0"
+                              strokeWidth={2.2}
+                              aria-hidden="true"
+                            />
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold tabular-nums text-slate-600">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold tabular-nums text-slate-600 dark:text-slate-300">
                             <span>{formatTimeOfDay12h(routine.timeOfDay)}</span>
 
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] border border-[#FED7AA] text-[#C2410C] px-2.5 py-0.5 font-black">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] dark:bg-[#29170F] border border-[#FED7AA] dark:border-[#7C2D12] text-[#C2410C] dark:text-[#FDBA74] px-2.5 py-0.5 font-black">
                               <span aria-hidden="true">🔥</span>
                               {stats.currentStreak}
                             </span>
 
                             {isSnoozedFuture && todayLog?.snoozedUntilMs && (
-                              <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 font-black">
+                              <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 font-black">
                                 Snoozed until {formatClockTime(todayLog.snoozedUntilMs)}
                               </span>
                             )}
@@ -1129,7 +1197,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                             onToggleRoutineActive(routine.id);
                           }}
                           aria-label={`${routine.active ? 'Pause' : 'Resume'} '${routine.title}'`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] bg-[#F0F6FF] border-2 border-[#DCE6F8] text-[#1D4ED8] hover:bg-[#E3EDFF]"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] bg-[#F0F6FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#243558] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C] transition"
                         >
                           {routine.active ? <Pause className="w-4 h-4" strokeWidth={2.2} /> : <Play className="w-4 h-4" strokeWidth={2.2} />}
                         </button>
@@ -1137,7 +1205,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                           type="button"
                           onClick={() => onDeleteRoutine(routine.id)}
                           aria-label={`Delete routine '${routine.title}'`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#192642] transition"
                         >
                           <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                         </button>
@@ -1145,7 +1213,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                     </div>
 
                     {stats.eveningStreakWarning && (
-                      <p className="text-xs font-black text-[#C2410C] bg-white border-2 border-[#FED7AA] rounded-[14px] px-3.5 py-2">
+                      <p className="text-xs font-black text-[#C2410C] dark:text-[#FDBA74] bg-white dark:bg-[#29170F] border-2 border-[#FED7AA] dark:border-[#7C2D12] rounded-[14px] px-3.5 py-2">
                         {stats.eveningStreakWarning}
                       </p>
                     )}
@@ -1153,7 +1221,7 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                     {routine.active && (
                       isDone ? (
                         <div className="flex items-center justify-between gap-2 pt-1">
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] text-[#15803D] px-3 py-1.5 text-xs font-black">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] dark:bg-[#14532D] text-[#15803D] dark:text-[#86EFAC] px-3 py-1.5 text-xs font-black">
                             <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
                             Done today
                           </span>
@@ -1163,28 +1231,28 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
                               playSound('pop');
                               setDetailRoutineId(routine.id);
                             }}
-                            className="min-h-[44px] px-3 text-xs font-black text-[#1D4ED8] hover:text-[#2563EB]"
+                            className="min-h-[44px] px-3 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] hover:text-[#2563EB] dark:hover:text-[#BFDBFE] transition"
                           >
                             Edit settings →
                           </button>
                         </div>
                       ) : isSkipped ? (
                         <div className="flex items-center justify-between gap-2 pt-1">
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-3 py-1.5 text-xs font-black">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-3 py-1.5 text-xs font-black">
                             <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                             Skip day used — streak safe!
                           </span>
                           <button
                             type="button"
                             onClick={() => onRespondRoutine(routine, 'done')}
-                            className="min-h-[44px] px-3 text-xs font-black text-[#15803D]"
+                            className="min-h-[44px] px-3 text-xs font-black text-[#15803D] dark:text-[#86EFAC]"
                           >
                             Mark Done
                           </button>
                         </div>
                       ) : snoozeCount >= 3 ? (
-                        <div className="rounded-[14px] bg-[#E3EDFF] border-2 border-[#DCE6F8] p-3 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-black text-[#1D4ED8]">
+                        <div className="rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-3 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
                             Do it now, or skip today?
                           </span>
                           <div className="flex items-center gap-2">
@@ -1273,22 +1341,24 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
       {sortedLogs.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <History className="w-4 h-4 text-[#1D4ED8]" strokeWidth={2.2} aria-hidden="true" />
+            <h2 className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <History className="w-4 h-4 text-[#1D4ED8] dark:text-[#93C5FD]" strokeWidth={2.2} aria-hidden="true" />
               <span>Check-in log</span>
             </h2>
-            <span className="text-xs font-extrabold tabular-nums text-slate-600">
+            <span className="text-xs font-extrabold tabular-nums text-slate-600 dark:text-slate-300">
               {sortedLogs.filter((l) => l.status === 'done').length} done ·{' '}
               {sortedLogs.filter((l) => l.status === 'missed').length} missed
             </span>
           </div>
 
-          <ul className="chunky-card divide-y-2 divide-[#DCE6F8]/60 overflow-hidden">
+          <ul className="chunky-card divide-y-2 divide-[#DCE6F8]/60 dark:divide-[#243558] overflow-hidden">
             {sortedLogs.slice(0, 10).map((log) => (
               <li key={log.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-sm font-black text-slate-900 truncate">{log.routineTitle}</p>
-                  <p className="text-xs font-bold tabular-nums text-slate-600">
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+                    {log.routineTitle}
+                  </p>
+                  <p className="text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300">
                     {log.dateKey} · {formatTimeOfDay12h(log.scheduledTime)} · {log.attempts}{' '}
                     {log.attempts === 1 ? 'check-in' : 'check-ins'}
                   </p>
@@ -1296,25 +1366,25 @@ export const RoutinesView: React.FC<RoutinesViewProps> = ({
 
                 <div className="shrink-0">
                   {log.status === 'done' && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-1 text-xs font-black text-[#15803D]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] dark:bg-[#14532D] px-2.5 py-1 text-xs font-black text-[#15803D] dark:text-[#86EFAC]">
                       <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
                       Done
                     </span>
                   )}
                   {log.status === 'skipped' && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] px-2.5 py-1 text-xs font-black text-[#1D4ED8]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] px-2.5 py-1 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
                       <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                       Skipped
                     </span>
                   )}
                   {log.status === 'missed' && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] border border-[#FED7AA] px-2.5 py-1 text-xs font-black text-[#C2410C]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] dark:bg-[#29170F] border border-[#FED7AA] dark:border-[#7C2D12] px-2.5 py-1 text-xs font-black text-[#C2410C] dark:text-[#FDBA74]">
                       <XCircle className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                       Missed
                     </span>
                   )}
                   {log.status === 'snoozed' && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] px-2.5 py-1 text-xs font-black text-[#1D4ED8]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] px-2.5 py-1 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
                       <Clock className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                       Snoozed
                     </span>

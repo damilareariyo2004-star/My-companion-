@@ -235,13 +235,13 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
         {/* Swipe Action Backdrop */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-between px-3.5 rounded-[14px] bg-gradient-to-r from-[#DCFCE7] via-[#F8FAFC] to-[#DBEAFE]"
+          className="absolute inset-0 flex items-center justify-between px-3.5 rounded-[14px] bg-gradient-to-r from-[#DCFCE7] via-[#F8FAFC] to-[#DBEAFE] dark:from-[#0F291E] dark:via-[#131D33] dark:to-[#1E325C]"
         >
-          <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#15803D]">
+          <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#15803D] dark:text-[#86EFAC]">
             <Check className="w-3.5 h-3.5 stroke-[3]" />
             Done
           </span>
-          <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#1D4ED8]">
+          <span className="inline-flex items-center gap-1 text-[11px] font-black text-[#1D4ED8] dark:text-[#93C5FD]">
             Snooze
             <Clock className="w-3.5 h-3.5" />
           </span>
@@ -260,12 +260,12 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             }
           }}
           data-testid={`brain-dump-item-${item.id}`}
-          className={`relative rounded-[14px] border-2 p-2.5 space-y-1.5 touch-pan-y cursor-grab active:cursor-grabbing transition-colors ${
+          className={`relative rounded-[14px] border-2 p-2.5 sm:p-3 space-y-1.5 touch-pan-y cursor-grab active:cursor-grabbing transition-colors ${
             item.done
-              ? 'bg-[#F0FDF4] border-[#BBF7D0]'
+              ? 'bg-[#F0FDF4] dark:bg-[#0F291E] border-[#BBF7D0] dark:border-[#166534]'
               : item.isPriority
-              ? 'bg-[#FFFBEB] border-[#FCD34D]'
-              : 'bg-white border-white/90 shadow-xs'
+              ? 'bg-[#FFFBEB] dark:bg-[#2B210B] border-[#FCD34D] dark:border-[#92400E]'
+              : 'bg-white dark:bg-[#192642] border-white/90 dark:border-[#2A3E66] shadow-xs'
           }`}
         >
           {/* Line 1: Checkbox + Title */}
@@ -275,22 +275,24 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
               role="checkbox"
               aria-checked={item.done}
               onClick={() => onToggleDone(item.id)}
-              className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2 text-left"
+              className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left"
             >
               <span
                 className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
                   item.done
                     ? 'bg-[#15803D] border-[#166534] text-white'
                     : item.isPriority
-                    ? 'bg-white border-[#D97706]'
-                    : 'bg-white border-[#93C5FD]'
+                    ? 'bg-white dark:bg-[#131D33] border-[#D97706] dark:border-[#F59E0B]'
+                    : 'bg-white dark:bg-[#131D33] border-[#93C5FD] dark:border-[#3B82F6]'
                 }`}
               >
                 {item.done && <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />}
               </span>
               <span
-                className={`text-[13px] sm:text-sm font-black break-words leading-snug ${
-                  item.done ? 'line-through text-slate-600' : 'text-slate-900'
+                className={`text-sm font-black break-words leading-snug ${
+                  item.done
+                    ? 'line-through text-slate-600 dark:text-slate-400'
+                    : 'text-slate-900 dark:text-slate-100'
                 }`}
               >
                 {item.title}
@@ -302,12 +304,12 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
           {(snoozedFuture || (isSchedule && item.linkedReminderId)) && (
             <div className="flex flex-wrap items-center gap-1.5 pl-8">
               {snoozedFuture && item.snoozedUntilMs && (
-                <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2 py-0.5 text-[10px] font-black tabular-nums">
+                <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-[11px] font-black tabular-nums">
                   Snoozed until {formatClockTime(item.snoozedUntilMs)}
                 </span>
               )}
               {isSchedule && item.linkedReminderId && (
-                <span className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2 py-0.5 text-[10px] font-black">
+                <span className="rounded-full bg-[#DCFCE7] dark:bg-[#14532D] text-[#15803D] dark:text-[#86EFAC] px-2.5 py-0.5 text-[11px] font-black">
                   Reminder set
                 </span>
               )}
@@ -315,8 +317,8 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
           )}
 
           {/* Line 2: Priority Star + Snooze + Schedule + Delete */}
-          <div className="flex items-center justify-between gap-1 pt-0.5 border-t border-slate-100">
-            <div className="flex items-center gap-1">
+          <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 dark:border-[#243558]">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 aria-pressed={Boolean(item.isPriority)}
@@ -329,8 +331,8 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                 onClick={() => onTogglePriority(item.id)}
                 className={`min-h-[44px] min-w-[44px] px-2 rounded-[12px] inline-flex items-center justify-center gap-1 text-[11px] font-black transition ${
                   item.isPriority
-                    ? 'bg-[#FEF3C7] text-[#B45309]'
-                    : 'text-slate-500 hover:text-[#B45309] hover:bg-[#FEF3C7]/60'
+                    ? 'bg-[#FEF3C7] dark:bg-[#451A03] text-[#B45309] dark:text-[#FCD34D]'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-[#B45309] dark:hover:text-[#FCD34D] hover:bg-[#FEF3C7]/60 dark:hover:bg-[#451A03]/60'
                 }`}
               >
                 <Star
@@ -351,7 +353,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                     playSound('pop');
                     onSnoozeItem(item);
                   }}
-                  className="min-h-[44px] min-w-[44px] px-2 rounded-[12px] inline-flex items-center justify-center gap-1 text-[11px] font-black text-[#1D4ED8] hover:bg-[#E3EDFF]/70 transition"
+                  className="min-h-[44px] min-w-[44px] px-2 rounded-[12px] inline-flex items-center justify-center gap-1 text-[11px] font-black text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#E3EDFF]/70 dark:hover:bg-[#1E325C] transition"
                 >
                   <Clock className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
                   {!compactMode && <span>Snooze</span>}
@@ -367,7 +369,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                     playSound('pop');
                     onCopyToToday(item.title);
                   }}
-                  className="min-h-[44px] px-2.5 rounded-[12px] bg-[#DBEAFE] text-[#1D4ED8] hover:bg-[#BFDBFE] text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap"
+                  className="min-h-[44px] px-2.5 rounded-[12px] bg-[#DBEAFE] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#BFDBFE] dark:hover:bg-[#274074] text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap transition"
                 >
                   <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                   <span>Do today</span>
@@ -384,7 +386,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                     setScheduleDatetime(defaultScheduleDatetimeLocal());
                     setSchedulingItemId(isScheduling ? null : item.id);
                   }}
-                  className="min-h-[44px] px-2.5 rounded-[12px] bg-[#E0F2FE] text-[#0369A1] hover:bg-[#BAE6FD] text-[11px] font-black inline-flex items-center gap-1"
+                  className="min-h-[44px] px-2.5 rounded-[12px] bg-[#E0F2FE] dark:bg-[#0C4A6E] text-[#0369A1] dark:text-[#7DD3FC] hover:bg-[#BAE6FD] dark:hover:bg-[#075985] text-[11px] font-black inline-flex items-center gap-1 transition"
                 >
                   <CalendarClock className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                   <span>Time</span>
@@ -396,7 +398,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
               type="button"
               onClick={() => onDeleteItem(item.id)}
               aria-label={`Delete '${item.title}'`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[12px] text-slate-500 hover:text-slate-900 hover:bg-slate-100 shrink-0"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[12px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#243558] shrink-0 transition"
             >
               <Trash2 className="w-4 h-4" strokeWidth={2.2} />
             </button>
@@ -409,7 +411,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                 value={scheduleDatetime}
                 onChange={(e) => setScheduleDatetime(e.target.value)}
                 aria-label={`Pick reminder date and time for ${item.title}`}
-                className="w-full min-h-[44px] rounded-[12px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-2.5 text-xs font-black text-slate-900"
+                className="companion-input w-full min-h-[44px] px-3 text-xs font-black"
               />
               <button
                 type="button"
@@ -435,12 +437,14 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
     <section aria-label="Brain Dump" data-testid="brain-dump-screen" className="space-y-5">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-0.5">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8]">
+        <div className="space-y-1">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
             Weekly Planner
           </p>
-          <h1 className="text-3xl font-black tracking-tight text-slate-900">Brain Dump</h1>
-          <p className="text-sm font-bold text-slate-600">
+          <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100">
+            Brain Dump
+          </h1>
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
             Capture fast, star priorities, and swipe right to complete or left to snooze.
           </p>
           {onOpenWeek && (
@@ -451,7 +455,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                 onOpenWeek();
               }}
               data-testid="brain-dump-back-btn"
-              className="mt-1 min-h-[44px] px-3 rounded-[14px] bg-[#E3EDFF] border-2 border-[#DCE6F8] text-xs font-black text-[#1D4ED8] inline-flex items-center gap-1.5 hover:bg-[#DBEAFE] transition active:translate-y-[2px]"
+              className="mt-1.5 min-h-[44px] px-3.5 rounded-[14px] bg-[#E3EDFF] dark:bg-[#1E325C] border-2 border-[#DCE6F8] dark:border-[#2A3E66] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center gap-1.5 hover:bg-[#DBEAFE] dark:hover:bg-[#274074] transition active:translate-y-[2px]"
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
               <span>Week goals</span>
@@ -476,14 +480,14 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
       <form
         onSubmit={handleQuickAdd}
         data-testid="brain-dump-capture-box"
-        className="chunky-card p-4 sm:p-5 space-y-3 border-[#1D4ED8]/40"
+        className="chunky-card p-4 sm:p-5 space-y-3.5 border-[#1D4ED8]/40 dark:border-[#3B82F6]/45"
       >
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] flex items-center gap-1.5">
+          <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
             <span>Quick capture</span>
           </p>
-          <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-[11px] font-black">
+          <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-[11px] font-black">
             {captureCategory === 'unsorted'
               ? 'Default: Unsorted'
               : `Into: ${BRAIN_DUMP_CARDS.find((c) => c.id === captureCategory)?.shortLabel}`}
@@ -504,7 +508,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             }
             maxLength={200}
             aria-label="Quick capture for Brain Dump"
-            className="flex-1 min-w-0 min-h-[46px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-600 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+            className="companion-input flex-1 min-w-0 min-h-[46px] px-3.5 py-2 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
           />
           <button
             type="button"
@@ -568,7 +572,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
         </div>
 
         {uploadError && (
-          <p role="status" className="text-xs font-extrabold text-[#C2410C]">
+          <p role="status" className="text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74]">
             {uploadError}
           </p>
         )}
@@ -584,7 +588,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             className={`min-h-[44px] rounded-[14px] px-3 text-xs font-black border-2 transition ${
               captureCategory === 'unsorted'
                 ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
             }`}
           >
             Unsorted
@@ -610,7 +614,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                 className={`min-h-[44px] rounded-[14px] px-3 text-xs font-black border-2 transition disabled:opacity-40 ${
                   selected
                     ? ''
-                    : 'bg-[#F4F8FF] border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                    : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] text-slate-700 dark:text-slate-200 hover:bg-[#E3EDFF] dark:hover:bg-[#1E325C]'
                 }`}
               >
                 {card.shortLabel}
@@ -622,15 +626,18 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
 
       {/* Unsorted Inbox with Swipe + Move Chips */}
       {unsortedItems.length > 0 && (
-        <div data-testid="brain-dump-unsorted" className="chunky-card p-4 sm:p-5 space-y-3 border-[#93C5FD]">
+        <div
+          data-testid="brain-dump-unsorted"
+          className="chunky-card p-4 sm:p-5 space-y-3 border-[#93C5FD] dark:border-[#3B82F6]/50"
+        >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-black text-slate-900">Unsorted</h2>
-              <p className="text-xs font-bold text-slate-600">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Unsorted</h2>
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Swipe right to finish, left to snooze, or tap a card chip to sort.
               </p>
             </div>
-            <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-xs font-black tabular-nums">
+            <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-xs font-black tabular-nums">
               {unsortedItems.length}
             </span>
           </div>
@@ -654,7 +661,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                           playSound('pop');
                           onMoveCategory(item.id, card.id);
                         }}
-                        className="min-h-[44px] rounded-[14px] bg-white border-2 border-[#DCE6F8] hover:border-[#1D4ED8] hover:text-[#1D4ED8] px-3 text-xs font-extrabold text-slate-700 transition disabled:opacity-40"
+                        className="min-h-[44px] rounded-[14px] bg-white dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#2A3E66] hover:border-[#1D4ED8] dark:hover:border-[#60A5FA] hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] px-3 text-xs font-extrabold text-slate-700 dark:text-slate-200 transition disabled:opacity-40"
                       >
                         → {card.shortLabel}
                       </button>
@@ -670,7 +677,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
       {/* 2-Column Grid of 8 Colored Category Cards */}
       <div
         data-testid="brain-dump-cards-grid"
-        className="grid grid-cols-2 gap-3 sm:gap-4 items-start"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 items-start"
       >
         {BRAIN_DUMP_CARDS.map((card) => {
           const cardItems = sortBrainDumpItems(
@@ -683,12 +690,14 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             <div
               key={card.id}
               data-testid={`brain-dump-card-${card.id}`}
-              style={{
-                backgroundColor: card.softBgHex,
-                borderColor: card.borderHex,
-                boxShadow: `0 4px 0 ${card.borderHex}`,
-              }}
-              className="rounded-[18px] border-2 p-3.5 sm:p-4 space-y-3 flex flex-col justify-between"
+              style={
+                {
+                  '--card-bg-light': card.softBgHex,
+                  '--card-border-light': card.borderHex,
+                  '--card-accent': card.accentHex,
+                } as React.CSSProperties
+              }
+              className="brain-dump-category-card rounded-[18px] border-2 p-3.5 sm:p-4 space-y-3 flex flex-col justify-between transition-colors"
             >
               {/* Card Header: Icon + Title + Count Badge + Add Focus Button */}
               <div className="space-y-2">
@@ -703,8 +712,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span
                       data-testid={`brain-dump-count-${card.id}`}
-                      style={{ color: card.accentHex }}
-                      className="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-black tabular-nums border border-white"
+                      className="rounded-full bg-white/90 dark:bg-white/15 px-2.5 py-0.5 text-xs font-black tabular-nums border border-white dark:border-white/20 text-[var(--card-accent)] dark:text-white"
                     >
                       {card.maxItems !== undefined
                         ? `${cardItems.length}/${card.maxItems}`
@@ -715,8 +723,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                         type="button"
                         onClick={() => handleFocusCaptureForCategory(card.id)}
                         aria-label={`Add note to ${card.title}`}
-                        style={{ color: card.accentHex }}
-                        className="min-h-[44px] min-w-[44px] -my-2 -mr-1.5 rounded-[12px] flex items-center justify-center hover:bg-white/70 transition"
+                        className="min-h-[44px] min-w-[44px] -my-2 -mr-1.5 rounded-[12px] flex items-center justify-center text-[var(--card-accent)] dark:text-slate-100 hover:bg-white/70 dark:hover:bg-white/15 transition"
                       >
                         <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                       </button>
@@ -725,7 +732,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                 </div>
 
                 <div>
-                  <h2 className="text-sm sm:text-base font-black text-slate-900 leading-snug">
+                  <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 leading-snug">
                     {card.title}
                   </h2>
                 </div>
@@ -735,10 +742,10 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
               {cardItems.length === 0 ? (
                 <div
                   data-testid={`brain-dump-empty-${card.id}`}
-                  className="rounded-[14px] bg-white/75 border border-white px-3 py-2.5 flex items-start gap-2"
+                  className="rounded-[14px] bg-white/80 dark:bg-[#131D33]/85 border border-white dark:border-[#243558] px-3 py-2.5 flex items-start gap-2.5"
                 >
                   <DotMiniAvatar accentHex={card.accentHex} />
-                  <p className="text-xs font-bold text-slate-700 leading-snug">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300 leading-snug">
                     {card.dotEmptyLine}
                   </p>
                 </div>

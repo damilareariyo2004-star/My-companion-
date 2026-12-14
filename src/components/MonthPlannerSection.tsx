@@ -151,7 +151,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
       >
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#BFDBFE]">
+            <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#BFDBFE]">
               {monthStats.monthLabel}
             </p>
             <h2 className="text-2xl sm:text-3xl font-black tracking-tight">Month focus</h2>
@@ -160,7 +160,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
             </p>
           </div>
 
-          <div className="bg-white rounded-[18px] p-2 shrink-0 shadow-xs">
+          <div className="bg-white dark:bg-[#131D33] rounded-[18px] p-2 shrink-0 shadow-xs">
             <ProgressRing
               completed={monthDoneCount}
               total={currentMonthGoals.length}
@@ -172,7 +172,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
 
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-[14px] bg-white/15 px-4 py-3">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#BFDBFE]">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#BFDBFE]">
               Days left
             </p>
             <p className="text-xl font-black tabular-nums mt-0.5">
@@ -180,7 +180,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
             </p>
           </div>
           <div className="rounded-[14px] bg-white/15 px-4 py-3">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#BFDBFE]">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#BFDBFE]">
               Goals done
             </p>
             <p className="text-xl font-black tabular-nums mt-0.5">
@@ -194,24 +194,29 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
       <div data-testid="month-heatmap-card" className="chunky-card p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <CalendarDays className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">Check-in calendar</h2>
-              <p className="text-xs font-bold text-slate-600">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                Check-in calendar
+              </h2>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Daily tasks, routines, quick wins &amp; mood check-ins
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 text-xs font-black tabular-nums">
+          <span className="rounded-full bg-[#DCFCE7] dark:bg-[#0F291E] text-[#15803D] dark:text-[#4ADE80] px-2.5 py-0.5 text-xs font-black tabular-nums">
             {calendarGrid.days.filter((d) => !d.isFuture && d.level > 0).length} active
           </span>
         </div>
 
         <div className="grid grid-cols-7 gap-1.5 text-center">
           {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, idx) => (
-            <span key={idx} className="text-[10px] font-black text-slate-500 uppercase py-0.5">
+            <span
+              key={idx}
+              className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase py-0.5"
+            >
               {d}
             </span>
           ))}
@@ -220,20 +225,22 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
           ))}
           {calendarGrid.days.map((cell) => {
             const bgClass = cell.isFuture
-              ? 'bg-slate-50 text-slate-400 border-slate-200'
+              ? 'bg-slate-50 dark:bg-[#0F172A] text-slate-400 dark:text-slate-500 border-slate-200 dark:border-[#1E2B45]'
               : cell.level === 3
               ? 'bg-[#15803D] text-white border-[#166534]'
               : cell.level === 2
               ? 'bg-[#2563EB] text-white border-[#1D4ED8]'
               : cell.level === 1
-              ? 'bg-[#DBEAFE] text-[#1D4ED8] border-[#93C5FD]'
-              : 'bg-[#F8FAFC] text-slate-600 border-[#DCE6F8]';
+              ? 'bg-[#DBEAFE] dark:bg-[#1E3A8A] text-[#1D4ED8] dark:text-[#BFDBFE] border-[#93C5FD] dark:border-[#2563EB]'
+              : 'bg-[#F8FAFC] dark:bg-[#192642] text-slate-600 dark:text-slate-300 border-[#DCE6F8] dark:border-[#243558]';
             return (
               <div
                 key={cell.dateKey}
                 title={`${cell.dateKey}: ${cell.completedCount} check-ins`}
                 className={`h-9 rounded-[10px] border-2 flex items-center justify-center text-xs font-black tabular-nums ${bgClass} ${
-                  cell.isToday ? 'ring-2 ring-[#1D4ED8] ring-offset-1' : ''
+                  cell.isToday
+                    ? 'ring-2 ring-[#1D4ED8] dark:ring-[#60A5FA] ring-offset-1 ring-offset-white dark:ring-offset-[#131D33]'
+                    : ''
                 }`}
               >
                 {cell.dayNumber}
@@ -242,10 +249,10 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
           })}
         </div>
 
-        <div className="flex items-center justify-end gap-2 text-[11px] font-bold text-slate-600">
+        <div className="flex items-center justify-end gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-400">
           <span>Less</span>
-          <span className="w-3 h-3 rounded bg-[#F8FAFC] border border-[#DCE6F8]" />
-          <span className="w-3 h-3 rounded bg-[#DBEAFE] border border-[#93C5FD]" />
+          <span className="w-3 h-3 rounded bg-[#F8FAFC] dark:bg-[#192642] border border-[#DCE6F8] dark:border-[#243558]" />
+          <span className="w-3 h-3 rounded bg-[#DBEAFE] dark:bg-[#1E3A8A] border border-[#93C5FD] dark:border-[#2563EB]" />
           <span className="w-3 h-3 rounded bg-[#2563EB]" />
           <span className="w-3 h-3 rounded bg-[#15803D]" />
           <span>More</span>
@@ -256,15 +263,15 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
       <div data-testid="month-goals-card" className="chunky-card p-5 sm:p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8]">
+            <p className="text-xs font-extrabold uppercase tracking-[0.06em] text-[#1D4ED8] dark:text-[#60A5FA]">
               {monthStats.monthLabel}
             </p>
-            <h2 className="text-xl font-black text-slate-900">Month goals</h2>
-            <p className="text-xs font-bold text-slate-600">
+            <h2 className="text-xl font-black text-slate-900 dark:text-slate-100">Month goals</h2>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               Up to 10 big goals — tap templates, pick an emoji, or track progress.
             </p>
           </div>
-          <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-3 py-1 text-xs font-black tabular-nums shrink-0">
+          <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-3 py-1 text-xs font-black tabular-nums shrink-0">
             {currentMonthGoals.length}/10
           </span>
         </div>
@@ -272,16 +279,16 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
         {/* Overall Month Goals Progress Bar */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs font-black tabular-nums">
-            <span className="text-slate-600">
+            <span className="text-slate-600 dark:text-slate-400">
               {monthDoneCount} of {currentMonthGoals.length} completed
             </span>
-            <span className="text-[#15803D]">{monthProgressPct}%</span>
+            <span className="text-[#15803D] dark:text-[#4ADE80]">{monthProgressPct}%</span>
           </div>
-          <div className="w-full h-3.5 rounded-full bg-[#E3EDFF] overflow-hidden border border-[#DCE6F8]">
+          <div className="w-full h-3.5 rounded-full bg-[#E3EDFF] dark:bg-[#192642] overflow-hidden border border-[#DCE6F8] dark:border-[#243558]">
             <div
               data-testid="month-goals-progress-bar"
               style={{ width: `${monthProgressPct}%` }}
-              className="h-full bg-[#15803D] rounded-full transition-all duration-300"
+              className="h-full bg-[#15803D] dark:bg-[#22C55E] rounded-full transition-all duration-300"
             />
           </div>
         </div>
@@ -289,7 +296,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
         {/* Quick Goal Template Chips */}
         {currentMonthGoals.length < 10 && (
           <div data-testid="month-goal-templates" className="space-y-2">
-            <p className="text-[11px] font-black uppercase tracking-[0.06em] text-[#1D4ED8] flex items-center gap-1.5">
+            <p className="text-xs font-black uppercase tracking-[0.06em] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
               <span>1-tap goal ideas</span>
             </p>
@@ -302,7 +309,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                     type="button"
                     disabled={alreadyAdded}
                     onClick={() => onAddMonthGoal(monthKey, tpl.title, tpl.emoji)}
-                    className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] hover:border-[#1D4ED8] hover:bg-[#E3EDFF] px-3 text-xs font-black text-slate-800 inline-flex items-center gap-1.5 transition disabled:opacity-45"
+                    className="min-h-[44px] rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#243558] hover:border-[#1D4ED8] dark:hover:border-[#60A5FA] hover:bg-[#E3EDFF] dark:hover:bg-[#223458] px-3 text-xs font-bold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 transition disabled:opacity-45"
                   >
                     <span aria-hidden="true">{tpl.emoji}</span>
                     <span>{tpl.title}</span>
@@ -331,8 +338,8 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                   data-testid={`month-goal-card-${goal.id}`}
                   className={`rounded-[16px] border-2 p-3.5 space-y-3 transition ${
                     goal.done
-                      ? 'bg-[#DCFCE7]/50 border-[#BBF7D0]'
-                      : 'bg-[#F4F8FF] border-[#DCE6F8]'
+                      ? 'bg-[#DCFCE7]/50 dark:bg-[#0F291E] border-[#BBF7D0] dark:border-[#166534]'
+                      : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -349,7 +356,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                           className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition ${
                             goal.done
                               ? 'bg-[#15803D] border-[#166534] text-white'
-                              : 'bg-white border-[#93C5FD]'
+                              : 'bg-white dark:bg-[#131D33] border-[#93C5FD] dark:border-[#3B82F6]'
                           }`}
                         >
                           {goal.done && <Check className="w-4 h-4 stroke-[3]" aria-hidden="true" />}
@@ -363,14 +370,16 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                           setEmojiPickerGoalId(isPickingEmoji ? null : goal.id);
                         }}
                         aria-label={`Change emoji for '${goal.title}'`}
-                        className="min-h-[44px] min-w-[44px] rounded-[12px] bg-white border-2 border-[#DCE6F8] hover:border-[#1D4ED8] flex items-center justify-center text-xl shrink-0"
+                        className="min-h-[44px] min-w-[44px] rounded-[12px] bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#2A3E66] hover:border-[#1D4ED8] dark:hover:border-[#60A5FA] flex items-center justify-center text-xl shrink-0 transition"
                       >
                         <span>{goalEmoji}</span>
                       </button>
 
                       <span
-                        className={`text-sm font-black break-words min-w-0 ${
-                          goal.done ? 'line-through text-slate-600' : 'text-slate-900'
+                        className={`text-sm font-extrabold break-words min-w-0 ${
+                          goal.done
+                            ? 'line-through text-slate-600 dark:text-slate-400'
+                            : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
                         {goal.title}
@@ -378,7 +387,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="rounded-full bg-white border border-[#DCE6F8] px-2.5 py-0.5 text-xs font-black text-[#1D4ED8] tabular-nums">
+                      <span className="rounded-full bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2.5 py-0.5 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] tabular-nums">
                         {goalProgress}%
                       </span>
                       {!goal.done && onCopyToToday && (
@@ -390,7 +399,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                             playSound('pop');
                             onCopyToToday(goal.title);
                           }}
-                          className="min-h-[44px] px-2.5 rounded-[12px] bg-[#DBEAFE] text-[#1D4ED8] hover:bg-[#BFDBFE] text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap"
+                          className="min-h-[44px] px-2.5 rounded-[12px] bg-[#DBEAFE] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#BFDBFE] dark:hover:bg-[#274378] text-[11px] font-black inline-flex items-center gap-1 whitespace-nowrap transition"
                         >
                           <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                           <span>Do today</span>
@@ -400,7 +409,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                         type="button"
                         onClick={() => onDeleteMonthGoal(goal.id)}
                         aria-label={`Delete month goal '${goal.title}'`}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-white shrink-0"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-[#131D33] shrink-0 transition"
                       >
                         <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                       </button>
@@ -409,7 +418,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
 
                   {/* Inline Emoji Picker */}
                   {isPickingEmoji && (
-                    <div className="flex flex-wrap gap-1.5 rounded-[12px] bg-white p-2 border border-[#DCE6F8]">
+                    <div className="flex flex-wrap gap-1.5 rounded-[12px] bg-white dark:bg-[#131D33] p-2 border border-[#DCE6F8] dark:border-[#2A3E66]">
                       {MONTH_GOAL_EMOJIS.map((em) => (
                         <button
                           key={em}
@@ -420,7 +429,9 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                             setEmojiPickerGoalId(null);
                           }}
                           className={`min-h-[44px] min-w-[44px] rounded-[10px] text-xl flex items-center justify-center transition ${
-                            em === goalEmoji ? 'bg-[#E3EDFF] ring-2 ring-[#1D4ED8]' : 'hover:bg-slate-100'
+                            em === goalEmoji
+                              ? 'bg-[#E3EDFF] dark:bg-[#1E335C] ring-2 ring-[#1D4ED8] dark:ring-[#60A5FA]'
+                              : 'hover:bg-slate-100 dark:hover:bg-[#192642]'
                           }`}
                         >
                           {em}
@@ -431,11 +442,11 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
 
                   {/* Per-Goal Progress Bar & 0-100 Step Buttons */}
                   <div className="space-y-2 pl-1">
-                    <div className="w-full h-2.5 rounded-full bg-white overflow-hidden border border-[#DCE6F8]">
+                    <div className="w-full h-2.5 rounded-full bg-white dark:bg-[#0F172A] overflow-hidden border border-[#DCE6F8] dark:border-[#243558]">
                       <div
                         style={{ width: `${goalProgress}%` }}
                         className={`h-full rounded-full transition-all duration-300 ${
-                          goal.done ? 'bg-[#15803D]' : 'bg-[#1D4ED8]'
+                          goal.done ? 'bg-[#15803D] dark:bg-[#22C55E]' : 'bg-[#1D4ED8] dark:bg-[#3B82F6]'
                         }`}
                       />
                     </div>
@@ -457,7 +468,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                                 ? step === 100
                                   ? 'bg-[#15803D] border-[#166534] text-white'
                                   : 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                                : 'bg-white border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                                : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#2A3E66] text-slate-700 dark:text-slate-300 hover:bg-[#E3EDFF] dark:hover:bg-[#223458]'
                             }`}
                           >
                             {step}%
@@ -498,8 +509,8 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                   aria-label={`Use ${em} for new month goal`}
                   className={`min-h-[44px] sm:min-w-[44px] rounded-[12px] text-lg flex items-center justify-center border-2 transition ${
                     selectedEmoji === em
-                      ? 'bg-[#E3EDFF] border-[#1D4ED8]'
-                      : 'bg-[#F4F8FF] border-[#DCE6F8] hover:bg-white'
+                      ? 'bg-[#E3EDFF] dark:bg-[#1E335C] border-[#1D4ED8] dark:border-[#60A5FA]'
+                      : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558] hover:bg-white dark:hover:bg-[#223458]'
                   }`}
                 >
                   {em}
@@ -515,7 +526,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                 placeholder="Add a month goal..."
                 maxLength={160}
                 aria-label="Add month goal"
-                className="flex-1 min-w-0 min-h-[46px] rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-3.5 py-2 text-sm font-bold text-slate-900 placeholder:text-slate-600 focus:border-[#1D4ED8] focus:bg-white focus:outline-none"
+                className="companion-input flex-1 min-w-0 min-h-[46px] rounded-[14px] px-3.5 py-2 text-sm font-semibold"
               />
               <button
                 type="button"
@@ -543,7 +554,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
             </div>
           </form>
         ) : (
-          <p className="text-xs font-black text-[#1D4ED8] bg-[#E3EDFF] rounded-[14px] px-4 py-2.5 text-center">
+          <p className="text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] bg-[#E3EDFF] dark:bg-[#1E335C] rounded-[14px] px-4 py-2.5 text-center">
             All 10 month goal slots are filled — stay focused on these big wins!
           </p>
         )}
@@ -553,28 +564,28 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
       <div data-testid="month-reminders-card" className="chunky-card p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <Bell className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
                 This month’s plan-ahead &amp; recurring items
               </h2>
-              <p className="text-xs font-bold text-slate-600">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 {formatDueWindowLabel('month', undefined, nowTick)} · Nudges 1st, 8th, 15th, 22nd,
                 3 days before end &amp; ahead of due day
               </p>
             </div>
           </div>
           {monthScopedReminders.length > 0 && (
-            <span className="rounded-full bg-[#E3EDFF] text-[#1D4ED8] px-2.5 py-0.5 text-xs font-black tabular-nums">
+            <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-xs font-black tabular-nums">
               {monthScopedReminders.filter((r) => r.status === 'done').length}/{monthScopedReminders.length}
             </span>
           )}
         </div>
 
         {monthScopedReminders.length === 0 ? (
-          <p className="rounded-[14px] bg-[#F4F8FF] border-2 border-dashed border-[#DCE6F8] px-4 py-3 text-xs font-bold text-slate-600">
+          <p className="rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-dashed border-[#DCE6F8] dark:border-[#2A3E66] px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
             Monthly bills, giving, or big monthly plans you speak on Home appear here with advance reminders.
           </p>
         ) : (
@@ -591,27 +602,31 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                   key={rem.id}
                   data-testid={`month-reminder-${rem.id}`}
                   className={`rounded-[16px] border-2 p-3.5 space-y-2.5 transition ${
-                    isDone ? 'bg-[#DCFCE7]/50 border-[#BBF7D0]' : 'bg-[#F4F8FF] border-[#DCE6F8]'
+                    isDone
+                      ? 'bg-[#DCFCE7]/50 dark:bg-[#0F291E] border-[#BBF7D0] dark:border-[#166534]'
+                      : 'bg-[#F4F8FF] dark:bg-[#192642] border-[#DCE6F8] dark:border-[#243558]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
                       <p
                         className={`text-sm font-black break-words ${
-                          isDone ? 'line-through text-slate-600' : 'text-slate-900'
+                          isDone
+                            ? 'line-through text-slate-600 dark:text-slate-400'
+                            : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
                         {rem.title}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black">
-                        <span className="rounded-full bg-white border border-[#DCE6F8] px-2 py-0.5 text-[#1D4ED8]">
+                        <span className="rounded-full bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD]">
                           {formatDueWindowLabel('month', rem.dueWindowEndMs, nowTick)}
                         </span>
-                        <span className="rounded-full bg-white border border-[#DCE6F8] px-2 py-0.5 text-slate-700">
+                        <span className="rounded-full bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-slate-700 dark:text-slate-300">
                           {formatExactTime(rem.dueAtMs, nowTick)}
                         </span>
                         {rem.itemType === 'plan_ahead' && (
-                          <span className="rounded-full bg-[#FFEDD5] px-2 py-0.5 text-[#C2410C]">
+                          <span className="rounded-full bg-[#FFEDD5] dark:bg-[#3A2111] px-2 py-0.5 text-[#C2410C] dark:text-[#FDBA74]">
                             Plan-ahead ·{' '}
                             {getEffectiveLeadTimesDays(rem)
                               .map((d) => (d === 0 ? 'due day' : `${d}d`))
@@ -619,24 +634,26 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                           </span>
                         )}
                         {(rem.itemType === 'repeating' || rem.recurrence === 'monthly') && (
-                          <span className="rounded-full bg-white border border-[#DCE6F8] px-2 py-0.5 text-[#1D4ED8] inline-flex items-center gap-1">
+                          <span className="rounded-full bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center gap-1">
                             <Repeat className="w-3 h-3" aria-hidden="true" />
                             Monthly auto-reset
                           </span>
                         )}
                         {isCounted && (
-                          <span className="rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[#1D4ED8] tabular-nums">
+                          <span className="rounded-full bg-[#DBEAFE] dark:bg-[#1E335C] px-2.5 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD] tabular-nums">
                             {currentCount}/{targetCount}
                           </span>
                         )}
                         {snoozedFuture && rem.snoozedUntilMs && (
-                          <span className="rounded-full bg-[#E3EDFF] px-2 py-0.5 text-[#1D4ED8]">
+                          <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E335C] px-2 py-0.5 text-[#1D4ED8] dark:text-[#93C5FD]">
                             Snoozed until {formatClockTime(rem.snoozedUntilMs)}
                           </span>
                         )}
                       </div>
                       {rem.notes && (
-                        <p className="text-xs font-bold text-[#1D4ED8]">{rem.notes}</p>
+                        <p className="text-xs font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
+                          {rem.notes}
+                        </p>
                       )}
                     </div>
 
@@ -644,7 +661,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                       type="button"
                       onClick={() => onDeleteReminder(rem.id)}
                       aria-label={`Delete '${rem.title}'`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 hover:text-slate-900 hover:bg-white shrink-0"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-[14px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-[#131D33] shrink-0 transition"
                     >
                       <Trash2 className="w-4 h-4" strokeWidth={2.2} />
                     </button>
@@ -661,13 +678,13 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                       >
                         <Minus className="w-4 h-4" />
                       </button>
-                      <div className="flex-1 h-3 rounded-full bg-white border border-[#DCE6F8] overflow-hidden">
+                      <div className="flex-1 h-3 rounded-full bg-white dark:bg-[#0F172A] border border-[#DCE6F8] dark:border-[#243558] overflow-hidden">
                         <div
                           style={{
                             width: `${Math.min(100, Math.round((currentCount / targetCount) * 100))}%`,
                           }}
                           className={`h-full rounded-full transition-all ${
-                            isDone ? 'bg-[#15803D]' : 'bg-[#1D4ED8]'
+                            isDone ? 'bg-[#15803D] dark:bg-[#22C55E]' : 'bg-[#1D4ED8] dark:bg-[#3B82F6]'
                           }`}
                         />
                       </div>
@@ -686,7 +703,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
 
                   {rem.itemType === 'plan_ahead' && !isDone && onUpdateReminderLeadDays && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <span className="text-[11px] font-black text-slate-600 mr-1">
+                      <span className="text-[11px] font-black text-slate-600 dark:text-slate-400 mr-1">
                         Advance nudges:
                       </span>
                       {MONTH_LEAD_DAY_PRESETS.map((preset) => {
@@ -709,7 +726,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                             className={`min-h-[36px] rounded-xl px-2.5 text-[11px] font-black border transition ${
                               active
                                 ? 'bg-[#1D4ED8] border-[#1E40AF] text-white'
-                                : 'bg-white border-[#DCE6F8] text-slate-700 hover:bg-[#E3EDFF]'
+                                : 'bg-white dark:bg-[#131D33] border-[#DCE6F8] dark:border-[#2A3E66] text-slate-700 dark:text-slate-300 hover:bg-[#E3EDFF] dark:hover:bg-[#223458]'
                             }`}
                           >
                             {preset.label}
@@ -724,7 +741,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                       type="button"
                       onClick={() => onToggleReminderDone(rem.id)}
                       className={`chunky-btn px-3.5 text-xs font-black inline-flex items-center gap-1.5 ${
-                        isDone ? 'chunky-btn-soft text-[#15803D]' : 'chunky-btn-done'
+                        isDone ? 'chunky-btn-soft text-[#15803D] dark:text-[#4ADE80]' : 'chunky-btn-done'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -763,7 +780,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                             itemType: rem.itemType,
                           });
                         }}
-                        className="min-h-[44px] px-3 rounded-[14px] bg-[#DBEAFE] border-2 border-[#93C5FD] text-[#1D4ED8] hover:bg-[#BFDBFE] text-xs font-black inline-flex items-center gap-1 whitespace-nowrap"
+                        className="min-h-[44px] px-3 rounded-[14px] bg-[#DBEAFE] dark:bg-[#1E335C] border-2 border-[#93C5FD] dark:border-[#3B82F6] text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#BFDBFE] dark:hover:bg-[#274378] text-xs font-black inline-flex items-center gap-1 whitespace-nowrap transition"
                       >
                         <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
                         <span>Do today</span>
@@ -776,7 +793,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
                       onChange={(e) =>
                         onChangeReminderMode(rem.id, e.target.value as ReminderMode)
                       }
-                      className="min-h-[44px] rounded-[14px] border-2 border-[#DCE6F8] bg-white px-2.5 text-xs font-bold text-slate-700"
+                      className="companion-input min-h-[44px] rounded-[14px] px-2.5 text-xs font-bold"
                     >
                       <option value="once">Remind once</option>
                       <option value="daily_until_done">Daily until done</option>
@@ -794,12 +811,14 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
       <div data-testid="month-review-card" className="chunky-card p-5 space-y-3">
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#E3EDFF] dark:bg-[#192642] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
               <BookOpenCheck className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900">Month-end review</h2>
-              <p className="text-xs font-bold text-slate-600">
+              <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                Month-end review
+              </h2>
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Biggest wins, lessons, and what to carry forward
               </p>
             </div>
@@ -808,7 +827,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
           {monthReview.trim().length > 0 && (
             <span
               data-testid="month-review-saved-badge"
-              className="rounded-full bg-[#DCFCE7] text-[#15803D] px-2.5 py-0.5 text-xs font-black shrink-0"
+              className="rounded-full bg-[#DCFCE7] dark:bg-[#0F291E] text-[#15803D] dark:text-[#4ADE80] px-2.5 py-0.5 text-xs font-black shrink-0"
             >
               Saved
             </span>
@@ -822,7 +841,7 @@ export const MonthPlannerSection: React.FC<MonthPlannerSectionProps> = ({
           placeholder="Write what went well this month and one thing to carry into next month..."
           maxLength={1000}
           aria-label="Month-end review"
-          className="w-full rounded-[14px] bg-[#F4F8FF] border-2 border-[#DCE6F8] px-4 py-3 text-sm font-bold text-slate-900 placeholder:text-slate-600 focus:border-[#1D4ED8] focus:bg-white focus:outline-none leading-relaxed"
+          className="companion-input w-full rounded-[14px] px-4 py-3 text-sm font-semibold leading-relaxed"
         />
       </div>
     </div>
