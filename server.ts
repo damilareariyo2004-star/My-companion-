@@ -5,12 +5,13 @@ import express, { type Request, type Response } from 'express';
 import dotenv from 'dotenv';
 import * as webpush from 'web-push';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
 
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
+// On Vercel there is no long-running server: state lives in Upstash and a cron job drives reminders.
+const IS_VERCEL = Boolean(process.env.VERCEL);
 
 // Load Firebase projectId for optional Bearer ID token verification
 let firebaseProjectId = '';
@@ -29,13 +30,17 @@ const vapidSubject = process.env.VAPID_SUBJECT || 'mailto:companion@example.com'
 let vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
 let vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
 
-if (!vapidPublicKey || !vapidPrivateKey) {
+// Temporary keys are only useful locally. On Vercel they would change between requests
+// and break every subscription, so the real keys must be set there.
+if ((!vapidPublicKey || !vapidPrivateKey) && !IS_VERCEL) {
   const generated = webpush.generateVAPIDKeys();
   vapidPublicKey = generated.publicKey;
   vapidPrivateKey = generated.privateKey;
 }
 
-webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+if (vapidPublicKey && vapidPrivateKey) {
+  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+}
 
 // --- Cached Google public X.509 certificates for Firebase ID token verification ---
 let cachedCerts: Record<string, string> = {};
@@ -146,9 +151,89 @@ interface ClientScheduleState {
   reminders: ScheduledReminderPayload[];
   routines: ScheduledRoutinePayload[];
   firedKeys: Set<string>;
+  syncedDateKey?: string;
 }
 
 const scheduleStore = new Map<string, ClientScheduleState>();
+
+// --- Persistent storage (Upstash Redis REST API) ---
+const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '';
+const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
+const useRedis = Boolean(redisUrl && redisToken);
+const OWNERS_KEY = 'companion:owners';
+const stateKey = (owner: string) => `companion:state:${owner}`;
+const subKey = (owner: string) => `companion:sub:${owner}`;
+const firedKey = (owner: string) => `companion:fired:${owner}`;
+const FIRED_KEEP_MS = 45 * 86_400_000;
+
+async function redis<T = unknown>(...command: Array<string | number>): Promise<T> {
+  const resp = await fetch(redisUrl, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${redisToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+  const data = (await resp.json()) as { result?: T; error?: string };
+  if (!resp.ok || data.error) throw new Error(`Redis ${command[0]} failed: ${data.error ?? resp.status}`);
+  return data.result as T;
+}
+
+function newState(ownerKey: string): ClientScheduleState {
+  return {
+    ownerKey,
+    timezoneOffsetMinutes: 0,
+    morningBriefingTime: '06:00',
+    planTomorrowEnabled: true,
+    planTomorrowTime: '21:00',
+    sundayResetReminderEnabled: true,
+    monthGoalsReminderEnabled: true,
+    alarmStyleEnabled: true,
+    reminders: [],
+    routines: [],
+    firedKeys: new Set<string>(),
+  };
+}
+
+// The subscription and the schedule are stored separately so that
+// saving one can never overwrite the other.
+async function loadState(ownerKey: string): Promise<ClientScheduleState | undefined> {
+  if (!useRedis) return scheduleStore.get(ownerKey);
+  const [rawState, rawSub] = await redis<Array<string | null>>('MGET', stateKey(ownerKey), subKey(ownerKey));
+  if (!rawState && !rawSub) return undefined;
+  return {
+    ...newState(ownerKey),
+    ...(rawState ? (JSON.parse(rawState) as Partial<ClientScheduleState>) : {}),
+    subscription: rawSub ? (JSON.parse(rawSub) as webpush.PushSubscription) : undefined,
+    firedKeys: new Set<string>(),
+  };
+}
+
+async function saveSubscription(ownerKey: string, subscription: webpush.PushSubscription): Promise<void> {
+  if (!useRedis) {
+    const state = scheduleStore.get(ownerKey) ?? newState(ownerKey);
+    state.subscription = subscription;
+    scheduleStore.set(ownerKey, state);
+    return;
+  }
+  await redis('SET', subKey(ownerKey), JSON.stringify(subscription));
+  await redis('SADD', OWNERS_KEY, ownerKey);
+}
+
+async function saveSchedule(state: ClientScheduleState): Promise<void> {
+  if (!useRedis) {
+    scheduleStore.set(state.ownerKey, state);
+    return;
+  }
+  const { subscription: _subscription, firedKeys: _firedKeys, ...schedule } = state;
+  await redis('SET', stateKey(state.ownerKey), JSON.stringify(schedule));
+  await redis('SADD', OWNERS_KEY, state.ownerKey);
+}
+
+function localDateKeyFor(timezoneOffsetMinutes: number, atMs: number): string {
+  return new Date(atMs - timezoneOffsetMinutes * 60_000).toISOString().slice(0, 10);
+}
+
+// Pushes started during the current check, so a serverless request can wait for them.
+let pendingPushes: Array<Promise<unknown>> = [];
 
 async function resolveOwnerKey(req: Request): Promise<string | null> {
   const verifiedUid = await verifyFirebaseBearerToken(req.headers.authorization);
@@ -161,7 +246,16 @@ async function resolveOwnerKey(req: Request): Promise<string | null> {
   return null;
 }
 
-async function dispatchWebPush(
+function dispatchWebPush(
+  subscription: webpush.PushSubscription,
+  payload: Record<string, unknown>
+): Promise<boolean> {
+  const sending = sendWebPush(subscription, payload);
+  pendingPushes.push(sending);
+  return sending;
+}
+
+async function sendWebPush(
   subscription: webpush.PushSubscription,
   payload: Record<string, unknown>
 ): Promise<boolean> {
@@ -173,17 +267,15 @@ async function dispatchWebPush(
     return true;
   } catch (err: unknown) {
     const statusCode = (err as { statusCode?: number })?.statusCode;
-    if (statusCode === 404 || statusCode === 410) {
-      return false;
-    }
+    console.error('Web push failed', statusCode ?? err);
     return false;
   }
 }
 
 // Scheduled server ticker: dispatches due/overdue reminders, vital alarms, repeating routine check-ins, Morning Briefing, and planner reminders
-setInterval(() => {
+function runSchedule(states: Iterable<ClientScheduleState>): void {
   const now = Date.now();
-  for (const state of scheduleStore.values()) {
+  for (const state of states) {
     if (!state.subscription) continue;
 
     // Compute user's local date/time using their reported timezoneOffsetMinutes
@@ -644,11 +736,48 @@ setInterval(() => {
       }
     }
   }
-}, 15_000);
+}
+
+// One check over every saved device, called by the cron job.
+async function runStoredSchedules(): Promise<{ devices: number; sent: number }> {
+  const owners = await redis<string[]>('SMEMBERS', OWNERS_KEY);
+  let devices = 0;
+  let sent = 0;
+  for (const owner of owners) {
+    const state = await loadState(owner);
+    if (!state?.subscription) continue;
+    devices += 1;
+
+    // "Done today" and snoozes from an earlier day must not silence today's routines.
+    if (state.syncedDateKey !== localDateKeyFor(state.timezoneOffsetMinutes, Date.now())) {
+      state.routines = state.routines.map((r) => ({
+        ...r,
+        doneToday: false,
+        snoozedUntilMs: undefined,
+        lastSnoozedAtMs: undefined,
+      }));
+    }
+
+    const already = await redis<string[]>('ZRANGE', firedKey(owner), 0, -1);
+    state.firedKeys = new Set(already);
+    pendingPushes = [];
+    runSchedule([state]);
+
+    const seen = new Set(already);
+    const added = [...state.firedKeys].filter((k) => !seen.has(k));
+    if (added.length > 0) {
+      const now = Date.now();
+      await redis('ZADD', firedKey(owner), ...added.flatMap((k) => [now, k]));
+      await redis('ZREMRANGEBYSCORE', firedKey(owner), 0, now - FIRED_KEEP_MS);
+    }
+    const results = await Promise.all(pendingPushes);
+    sent += results.filter(Boolean).length;
+  }
+  return { devices, sent };
+}
 
 // --- Express App ---
-async function startServer() {
-  const app = express();
+export const app = express();
   app.use((_req: Request, res: Response, next) => {
     // Allow Firebase Google Sign-In popup windows to communicate cleanly across deployed/preview origins
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
@@ -657,7 +786,39 @@ async function startServer() {
   app.use(express.json({ limit: '12mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      storage: useRedis ? 'upstash' : 'memory',
+      pushKeys: Boolean(vapidPublicKey && vapidPrivateKey),
+      cronSecret: Boolean(process.env.CRON_SECRET),
+    });
+  });
+
+  // Called every minute by cron-job.org with the header "Authorization: Bearer <CRON_SECRET>".
+  app.all('/api/cron/tick', async (req: Request, res: Response) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    if (!useRedis || !vapidPublicKey || !vapidPrivateKey) {
+      res.status(503).json({ error: 'Upstash or VAPID settings are missing.' });
+      return;
+    }
+    try {
+      // Stops two overlapping runs from sending the same reminder twice.
+      const locked = await redis<string | null>('SET', 'companion:tick-lock', '1', 'NX', 'EX', 50);
+      if (!locked) {
+        res.json({ ok: true, skipped: true });
+        return;
+      }
+      const result = await runStoredSchedules();
+      await redis('DEL', 'companion:tick-lock');
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      console.error('Reminder check failed', err);
+      res.status(500).json({ error: 'Reminder check failed.' });
+    }
   });
 
   app.get('/api/ai-status', (_req: Request, res: Response) => {
@@ -674,6 +835,10 @@ async function startServer() {
   });
 
   app.get('/api/push/vapid-public-key', (_req: Request, res: Response) => {
+    if (!vapidPublicKey) {
+      res.status(503).json({ error: 'Push keys are not configured on the server.' });
+      return;
+    }
     res.json({ publicKey: vapidPublicKey });
   });
 
@@ -690,21 +855,17 @@ async function startServer() {
       return;
     }
 
-    const existing = scheduleStore.get(ownerKey) ?? {
-      ownerKey,
-      timezoneOffsetMinutes: 0,
-      morningBriefingTime: '06:00',
-      planTomorrowEnabled: true,
-      planTomorrowTime: '21:00',
-      sundayResetReminderEnabled: true,
-      monthGoalsReminderEnabled: true,
-      alarmStyleEnabled: true,
-      reminders: [],
-      routines: [],
-      firedKeys: new Set<string>(),
-    };
-    existing.subscription = subscription;
-    scheduleStore.set(ownerKey, existing);
+    if (IS_VERCEL && !useRedis) {
+      res.status(503).json({ error: 'Reminder storage is not configured on the server.' });
+      return;
+    }
+    try {
+      await saveSubscription(ownerKey, subscription);
+    } catch (err) {
+      console.error('Could not save subscription', err);
+      res.status(502).json({ error: 'Could not save this device.' });
+      return;
+    }
     res.json({ ok: true });
   });
 
@@ -735,22 +896,13 @@ async function startServer() {
     const reminders = Array.isArray(req.body?.reminders) ? req.body.reminders.slice(0, 100) : [];
     const routines = Array.isArray(req.body?.routines) ? req.body.routines.slice(0, 50) : [];
 
-    const existing = scheduleStore.get(ownerKey) ?? {
-      ownerKey,
-      timezoneOffsetMinutes,
-      morningBriefingTime,
-      planTomorrowEnabled,
-      planTomorrowTime,
-      sundayResetReminderEnabled,
-      monthGoalsReminderEnabled,
-      alarmStyleEnabled,
-      openWeekDumpCount: 0,
-      monthGoalsDone: 0,
-      monthGoalsTotal: 0,
-      reminders: [],
-      routines: [],
-      firedKeys: new Set<string>(),
-    };
+    const existing = newState(ownerKey);
+    // Keep the in-memory history of sent reminders when running locally.
+    const previous = scheduleStore.get(ownerKey);
+    if (previous) {
+      existing.subscription = previous.subscription;
+      existing.firedKeys = previous.firedKeys;
+    }
 
     existing.timezoneOffsetMinutes = Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes : 0;
     existing.morningBriefingTime = morningBriefingTime;
@@ -764,7 +916,14 @@ async function startServer() {
     existing.monthGoalsTotal = monthGoalsTotal;
     existing.reminders = reminders;
     existing.routines = routines;
-    scheduleStore.set(ownerKey, existing);
+    existing.syncedDateKey = localDateKeyFor(existing.timezoneOffsetMinutes, Date.now());
+    try {
+      await saveSchedule(existing);
+    } catch (err) {
+      console.error('Could not save schedule', err);
+      res.status(502).json({ error: 'Could not save the schedule.' });
+      return;
+    }
 
     res.json({ ok: true, scheduledReminders: reminders.length, scheduledRoutines: routines.length });
   });
@@ -776,7 +935,7 @@ async function startServer() {
       return;
     }
 
-    const state = scheduleStore.get(ownerKey);
+    const state = await loadState(ownerKey).catch(() => undefined);
     if (!state?.subscription) {
       res.status(404).json({ error: 'No active background push subscription registered for this device yet.' });
       return;
@@ -2024,11 +2183,13 @@ async function startServer() {
     }
   });
 
+async function startServer() {
   if (!IS_PROD) {
     if (process.env.DISABLE_HMR === undefined) {
       process.env.DISABLE_HMR = 'true';
     }
     const hmrDisabled = process.env.DISABLE_HMR === 'true';
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       plugins: hmrDisabled
         ? [
@@ -2074,4 +2235,11 @@ async function startServer() {
   });
 }
 
-void startServer();
+// Vercel imports the app through api/index.ts; everywhere else, run a normal server.
+if (!IS_VERCEL) {
+  setInterval(() => {
+    runSchedule(scheduleStore.values());
+    pendingPushes = [];
+  }, 15_000);
+  void startServer();
+}

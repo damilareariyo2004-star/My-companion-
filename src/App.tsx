@@ -647,6 +647,14 @@ export default function App() {
     state.preferences.alarmStyleEnabled,
   ]);
 
+  // If notifications are already allowed, make sure the server still knows this phone.
+  useEffect(() => {
+    if (!hydrated || !isOnline) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    void enableBackgroundPushNotifications().catch(() => {});
+  }, [hydrated, isOnline, user]);
+
   // 5. Routine response handler (supports Done, Not yet, Missed, Skipped, and Catch-up)
   const handleRespondRoutine = useCallback(
     (
@@ -3299,7 +3307,7 @@ export default function App() {
       id: `test_${Date.now()}`,
     });
     return localShown
-      ? 'Test reminder displayed.'
+      ? 'This test came from your phone only. The reminder server could not be reached.'
       : 'Tap "Turn on reminders" first and choose Allow.';
   };
 

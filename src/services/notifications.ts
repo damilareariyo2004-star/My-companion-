@@ -82,7 +82,7 @@ export async function enableBackgroundPushNotifications(): Promise<{
   try {
     if ('serviceWorker' in navigator && 'PushManager' in window) {
       const registration = await navigator.serviceWorker.ready;
-      const keyRes = await fetch('/api/push/public-key');
+      const keyRes = await fetch('/api/push/vapid-public-key');
       if (keyRes.ok) {
         const { publicKey } = (await keyRes.json()) as { publicKey?: string };
         if (publicKey) {
@@ -93,13 +93,13 @@ export async function enableBackgroundPushNotifications(): Promise<{
               applicationServerKey: urlBase64ToUint8Array(publicKey),
             });
           }
-          endpoint = subscription.endpoint;
           const headers = await getAuthHeaders();
-          await fetch('/api/push/subscribe', {
+          const saved = await fetch('/api/push/subscribe', {
             method: 'POST',
             headers,
             body: JSON.stringify({ deviceId, subscription: subscription.toJSON() }),
           });
+          if (saved.ok) endpoint = subscription.endpoint;
         }
       }
 
