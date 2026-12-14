@@ -77,6 +77,8 @@ interface CaptureViewProps {
   onApplyDotClarificationOption: (option: string) => void;
   onToggleDotDraftSelect: (tempId: string) => void;
   onUpdateDotDraftItem: (tempId: string, patch: Partial<DotCandidateItem>) => void;
+  onRemoveDotDraftItem?: (tempId: string) => void;
+  onAddDotDraftItem?: () => void;
   onSaveDotDrafts: () => void;
   onDiscardDotDrafts: () => void;
   onShiftTime: (id: string, deltaMinutes: number) => void;
@@ -141,6 +143,8 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
   onApplyDotClarificationOption,
   onToggleDotDraftSelect,
   onUpdateDotDraftItem,
+  onRemoveDotDraftItem,
+  onAddDotDraftItem,
   onSaveDotDrafts,
   onDiscardDotDrafts,
   onShiftTime,
@@ -671,7 +675,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
       </div>
 
       {/* Dot Confirm Card (Save / Change before items are committed) */}
-      {dotDraft && dotDraft.items.length > 0 && (
+      {dotDraft && dotDraft.items.length > 0 && dotDraft.targetContext !== 'brain_dump' && (
         <div ref={dotCardAnchorRef}>
           <DotConfirmCard
             draft={dotDraft}
@@ -680,6 +684,8 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
             onApplyClarificationOption={onApplyDotClarificationOption}
             onToggleSelect={onToggleDotDraftSelect}
             onUpdateItem={onUpdateDotDraftItem}
+            onRemoveItem={onRemoveDotDraftItem}
+            onAddItem={onAddDotDraftItem}
             onSaveSelected={onSaveDotDrafts}
             onDiscard={onDiscardDotDrafts}
           />

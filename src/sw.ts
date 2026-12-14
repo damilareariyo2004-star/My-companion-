@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
-import { registerRoute } from 'workbox-routing';
+import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
+import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkOnly } from 'workbox-strategies';
 
 declare const self: ServiceWorkerGlobalScope & {
@@ -28,7 +28,25 @@ registerRoute(
 );
 
 cleanupOutdatedCaches();
-precacheAndRoute(self.__WB_MANIFEST || []);
+const manifestEntries = self.__WB_MANIFEST || [];
+precacheAndRoute(manifestEntries);
+
+// Serve precached SPA shell offline in production builds
+const hasPrecachedIndex = manifestEntries.some((entry) => {
+  const entryUrl = typeof entry === 'string' ? entry : entry.url;
+  return entryUrl === 'index.html' || entryUrl === '/index.html';
+});
+if (hasPrecachedIndex) {
+  try {
+    registerRoute(
+      new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+        denylist: [/^\/api\//, /^\/__\//],
+      })
+    );
+  } catch {
+    // Ignore if navigation fallback URL is unavailable in dev mode
+  }
+}
 
 registerRoute(
   ({ url }) => url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com',

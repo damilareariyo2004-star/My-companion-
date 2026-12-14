@@ -5,6 +5,20 @@ import { getLocalDateKey } from '../utils/routineEngine';
 import { detectInstallPlatform } from '../utils/pwaInstall';
 import { getOrCreateDeviceId } from './offlineStore';
 
+export interface PushServerStatus {
+  configured: boolean;
+  fcmConfigured: boolean;
+  storageMode: string;
+  persistentCloudStore: boolean;
+  hasSubscription: boolean;
+  hasFcmToken: boolean;
+  permissionGranted: boolean;
+  scheduledReminders: number;
+  scheduledRoutines: number;
+  subscriptionInvalidated: boolean;
+  message: string;
+}
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -14,6 +28,26 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function subscriptionMatchesPublicKey(subscription: PushSubscription, publicKey: string): boolean {
+  try {
+    const appKeyBuffer = subscription.options?.applicationServerKey;
+    if (!appKeyBuffer) return false;
+    const currentBytes = new Uint8Array(appKeyBuffer);
+    const targetBytes = urlBase64ToUint8Array(publicKey);
+    return uint8ArraysEqual(currentBytes, targetBytes);
+  } catch {
+    return false;
+  }
 }
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -44,11 +78,27 @@ export function isIOSBrowserNotStandalone(): boolean {
   return info.isIOS && !info.isStandalone;
 }
 
+export async function fetchPushServerStatus(): Promise<PushServerStatus | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+  try {
+    const deviceId = getOrCreateDeviceId();
+    const headers = await getAuthHeaders();
+    const res = await fetch(`/api/push/status?deviceId=${encodeURIComponent(deviceId)}`, {
+      headers,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as PushServerStatus;
+  } catch {
+    return null;
+  }
+}
+
 export async function enableBackgroundPushNotifications(): Promise<{
   granted: boolean;
   endpoint: string;
   fcmToken: string;
   iosNeedsInstall?: boolean;
+  vapidMissing?: boolean;
   message: string;
 }> {
   if (isIOSBrowserNotStandalone()) {
@@ -62,7 +112,12 @@ export async function enableBackgroundPushNotifications(): Promise<{
   }
 
   if (typeof window === 'undefined' || !('Notification' in window)) {
-    return { granted: false, endpoint: '', fcmToken: '', message: 'Notifications are not supported in this browser.' };
+    return {
+      granted: false,
+      endpoint: '',
+      fcmToken: '',
+      message: 'Notifications are not supported in this browser.',
+    };
   }
 
   const permission = await Notification.requestPermission();
@@ -77,6 +132,7 @@ export async function enableBackgroundPushNotifications(): Promise<{
 
   let endpoint = '';
   let fcmToken = '';
+  let vapidMissing = false;
   const deviceId = getOrCreateDeviceId();
 
   try {
@@ -84,33 +140,58 @@ export async function enableBackgroundPushNotifications(): Promise<{
       const registration = await navigator.serviceWorker.ready;
       const keyRes = await fetch('/api/push/public-key');
       if (keyRes.ok) {
-        const { publicKey } = (await keyRes.json()) as { publicKey?: string };
-        if (publicKey) {
+        const keyData = (await keyRes.json()) as {
+          configured?: boolean;
+          publicKey?: string | null;
+        };
+        const publicKey = keyData.publicKey || '';
+        if (keyData.configured === false || !publicKey) {
+          vapidMissing = true;
+        } else {
           let subscription = await registration.pushManager.getSubscription();
+          if (subscription && !subscriptionMatchesPublicKey(subscription, publicKey)) {
+            await subscription.unsubscribe().catch(() => {});
+            subscription = null;
+          }
           if (!subscription) {
             subscription = await registration.pushManager.subscribe({
               userVisibleOnly: true,
               applicationServerKey: urlBase64ToUint8Array(publicKey),
             });
           }
+
+          // Obtain FCM token when Firebase Messaging + VITE_FIREBASE_VAPID_KEY are configured
+          const fcmVapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined;
+          if (fcmVapidKey && (await isMessagingSupported())) {
+            try {
+              const messaging = getMessaging(app);
+              fcmToken = await getToken(messaging, {
+                vapidKey: fcmVapidKey,
+                serviceWorkerRegistration: registration,
+              });
+            } catch {
+              // Web Push subscription remains active even if FCM registration is skipped
+            }
+          }
+
           endpoint = subscription.endpoint;
           const headers = await getAuthHeaders();
-          await fetch('/api/push/subscribe', {
+          const subRes = await fetch('/api/push/subscribe', {
             method: 'POST',
             headers,
-            body: JSON.stringify({ deviceId, subscription: subscription.toJSON() }),
+            body: JSON.stringify({
+              deviceId,
+              permissionGranted: Notification.permission === 'granted',
+              ianaTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+              fcmToken: fcmToken || undefined,
+              subscription: subscription.toJSON(),
+            }),
           });
+          if (!subRes.ok) {
+            endpoint = '';
+          }
         }
-      }
-
-      // Also obtain FCM token when Firebase Messaging + VITE_FIREBASE_VAPID_KEY are configured
-      const fcmVapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined;
-      if (fcmVapidKey && (await isMessagingSupported())) {
-        const messaging = getMessaging(app);
-        fcmToken = await getToken(messaging, {
-          vapidKey: fcmVapidKey,
-          serviceWorkerRegistration: registration,
-        });
       }
     }
   } catch {
@@ -121,8 +202,11 @@ export async function enableBackgroundPushNotifications(): Promise<{
     granted: true,
     endpoint,
     fcmToken,
+    vapidMissing,
     message: endpoint
       ? 'Background push alerts enabled for this device.'
+      : vapidMissing
+      ? 'Notifications allowed while open or cached. Server VAPID push keys are not configured yet for closed-app delivery.'
       : 'Notifications enabled! Alerts will fire while Companion is open or cached.',
   };
 }
@@ -147,6 +231,7 @@ export async function syncScheduleToServer(params: {
   reminders: ReminderItem[];
   routines: RoutineItem[];
   routineLogs: RoutineLogItem[];
+  morningBriefingEnabled?: boolean;
   morningBriefingTime: string;
   planTomorrowEnabled?: boolean;
   planTomorrowTime?: string;
@@ -179,14 +264,19 @@ export async function syncScheduleToServer(params: {
     };
   });
 
+  const permissionGranted =
+    typeof Notification !== 'undefined' ? Notification.permission === 'granted' : false;
+
   try {
     await fetch('/api/push/sync-schedule', {
       method: 'POST',
       headers,
       body: JSON.stringify({
         deviceId,
+        notificationPermissionGranted: permissionGranted,
         timezoneOffsetMinutes: new Date().getTimezoneOffset(),
         ianaTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        morningBriefingEnabled: params.morningBriefingEnabled ?? true,
         morningBriefingTime: params.morningBriefingTime,
         planTomorrowEnabled: params.planTomorrowEnabled ?? true,
         planTomorrowTime: params.planTomorrowTime ?? '21:00',
@@ -233,6 +323,7 @@ export async function sendTestPushRequest(delaySeconds: number = 15): Promise<{
   ok: boolean;
   scheduled: boolean;
   sentCount: number;
+  code?: string;
   message?: string;
 }> {
   const deviceId = getOrCreateDeviceId();
@@ -242,19 +333,41 @@ export async function sendTestPushRequest(delaySeconds: number = 15): Promise<{
     headers,
     body: JSON.stringify({ deviceId, delaySeconds }),
   });
-  if (!res.ok) {
-    return { ok: false, scheduled: false, sentCount: 0, message: 'Could not reach push server.' };
-  }
-  const data = (await res.json()) as {
+
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
     sent?: boolean;
     scheduled?: boolean;
     sentCount?: number;
+    code?: string;
     message?: string;
+    error?: string;
   };
+
+  if (!res.ok) {
+    if (res.status === 410 && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const staleSub = await reg.pushManager?.getSubscription();
+        await staleSub?.unsubscribe();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+    return {
+      ok: false,
+      scheduled: false,
+      sentCount: 0,
+      code: data.code,
+      message: data.error || data.message || 'Could not reach push server.',
+    };
+  }
+
   return {
-    ok: Boolean(data.sent || data.scheduled),
+    ok: Boolean(data.sent || data.scheduled || data.ok),
     scheduled: Boolean(data.scheduled),
-    sentCount: Number(data.sentCount ?? (data.sent ? 1 : 0)),
+    sentCount: Number(data.sentCount ?? (data.sent || data.ok ? 1 : 0)),
+    code: data.code,
     message: data.message,
   };
 }

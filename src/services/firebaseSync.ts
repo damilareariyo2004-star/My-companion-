@@ -1013,20 +1013,20 @@ function findPlannerEntryPayload(state: LocalCompanionState, uid: string, docId:
     if (typeof textValue !== 'string') return null;
     return { id: docId, ownerId: uid, kind: 'reflection', scopeKey: weekKey, textValue };
   }
-  if (docId.startsWith('weekword_')) {
-    const weekKey = docId.slice(9);
+  if (docId.startsWith('weekword_') || docId.startsWith('word_')) {
+    const weekKey = docId.startsWith('weekword_') ? docId.slice(9) : docId.slice(5);
     const textValue = state.weekWords[weekKey];
     if (typeof textValue !== 'string') return null;
     return { id: docId, ownerId: uid, kind: 'week_word', scopeKey: weekKey, textValue };
   }
-  if (docId.startsWith('weekreset_')) {
-    const weekKey = docId.slice(10);
+  if (docId.startsWith('weekreset_') || docId.startsWith('reset_')) {
+    const weekKey = docId.startsWith('weekreset_') ? docId.slice(10) : docId.slice(6);
     const checkedIds = state.weekResetChecks[weekKey];
     if (!Array.isArray(checkedIds)) return null;
     return { id: docId, ownerId: uid, kind: 'week_reset', scopeKey: weekKey, checkedIds };
   }
-  if (docId.startsWith('monthreview_')) {
-    const monthKey = docId.slice(12);
+  if (docId.startsWith('monthreview_') || docId.startsWith('review_')) {
+    const monthKey = docId.startsWith('monthreview_') ? docId.slice(12) : docId.slice(7);
     const textValue = state.monthReviews[monthKey];
     if (typeof textValue !== 'string') return null;
     return { id: docId, ownerId: uid, kind: 'month_review', scopeKey: monthKey, textValue };

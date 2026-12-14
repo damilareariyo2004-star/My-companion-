@@ -458,15 +458,15 @@ export default function App() {
           }
           const nextWeekWords = { ...cloudEntries.weekWords };
           for (const [k, v] of Object.entries(prev.weekWords)) {
-            if (pendingIds.has(`word_${k}`)) nextWeekWords[k] = v;
+            if (pendingIds.has(`word_${k}`) || pendingIds.has(`weekword_${k}`)) nextWeekWords[k] = v;
           }
           const nextWeekResetChecks = { ...cloudEntries.weekResetChecks };
           for (const [k, v] of Object.entries(prev.weekResetChecks)) {
-            if (pendingIds.has(`reset_${k}`)) nextWeekResetChecks[k] = v;
+            if (pendingIds.has(`reset_${k}`) || pendingIds.has(`weekreset_${k}`)) nextWeekResetChecks[k] = v;
           }
           const nextMonthReviews = { ...cloudEntries.monthReviews };
           for (const [k, v] of Object.entries(prev.monthReviews)) {
-            if (pendingIds.has(`review_${k}`)) nextMonthReviews[k] = v;
+            if (pendingIds.has(`review_${k}`) || pendingIds.has(`monthreview_${k}`)) nextMonthReviews[k] = v;
           }
           const nextChallenge = pendingIds.has('challenge_30_active')
             ? prev.challenge30
@@ -1334,14 +1334,236 @@ export default function App() {
   }, [activeVitalAlarm, state.preferences.soundEnabled]);
 
   // --- Ask Dot Conversational Assistant & Multimodal Image Upload ---
+  const commitDotCandidateItems = useCallback(
+    (
+      candidates: DotCandidateItem[],
+      source: 'gemini' | 'rule',
+      options?: { speakConfirmation?: boolean; customToast?: string }
+    ) => {
+      const selected = candidates.filter((i) => i.selected && i.title.trim());
+      if (selected.length === 0) return;
+
+      const now = Date.now();
+      const ownerId = user?.uid ?? 'local';
+      const weekKey = getWeekKeyMonday(now);
+      const newReminders: ReminderItem[] = [];
+      const newBrainDumpItems: BrainDumpItem[] = [];
+      const newRoutines: RoutineItem[] = [];
+      const newSyncOps: LocalCompanionState['syncQueue'] = [];
+
+      for (let idx = 0; idx < selected.length; idx++) {
+        const draft = selected[idx];
+        if (draft.destination === 'brain_dump') {
+          const category: BrainDumpCategory = draft.brainDumpCategory ?? 'unsorted';
+          const bdItem: BrainDumpItem = {
+            id: createSafeId('bd'),
+            ownerId,
+            weekKey,
+            category,
+            title: draft.title.trim().slice(0, 200),
+            done: false,
+            isPriority: Boolean(draft.isVital) || undefined,
+            pendingSync: !isOnline || !user,
+            clientCreatedAtMs: now,
+            clientUpdatedAtMs: now,
+          };
+          newBrainDumpItems.push(bdItem);
+          if (!isOnline || !user) {
+            newSyncOps.push({
+              id: createSafeId('op'),
+              collection: 'plannerItems',
+              action: 'upsert',
+              docId: bdItem.id,
+              createdAtMs: now,
+            });
+          }
+        } else if (draft.destination === 'routines') {
+          const timeOfDay =
+            typeof draft.routineTimeOfDay === 'string' &&
+            /^([01]\d|2[0-3]):[0-5]\d$/.test(draft.routineTimeOfDay)
+              ? draft.routineTimeOfDay
+              : '08:00';
+          const repeatIntervalMinutes = Math.max(
+            5,
+            Math.min(180, Math.round(draft.routineIntervalMinutes ?? 15))
+          );
+          const colorIdx = (stateRef.current.routines.length + idx) % ROUTINE_COLORS.length;
+          const rt: RoutineItem = {
+            id: createSafeId('rt'),
+            ownerId,
+            title: draft.title.trim().slice(0, 160),
+            timeOfDay,
+            repeatIntervalMinutes,
+            defaultSnoozeMinutes: repeatIntervalMinutes,
+            color: ROUTINE_COLORS[colorIdx].hex,
+            active: true,
+            pendingSync: !isOnline || !user,
+            clientCreatedAtMs: now,
+            clientUpdatedAtMs: now,
+          };
+          newRoutines.push(rt);
+          if (!isOnline || !user) {
+            newSyncOps.push({
+              id: createSafeId('op'),
+              collection: 'routines',
+              action: 'upsert',
+              docId: rt.id,
+              createdAtMs: now,
+            });
+          }
+        } else {
+          const scope: ItemScope =
+            draft.destination === 'month'
+              ? 'month'
+              : draft.destination === 'week'
+              ? 'week'
+              : 'today';
+          const dueAtMs = Number.isFinite(draft.dueAtMs) ? draft.dueAtMs : now + 3_600_000;
+          const dueWindowEndMs = computeDueWindowEndMs(scope, dueAtMs);
+          const effTodayMode = scope === 'today' ? draft.todayMode ?? 'anytime' : undefined;
+          const effFreqMin =
+            effTodayMode === 'before_time'
+              ? Math.max(5, Math.min(1440, draft.repeatFrequencyMinutes ?? 30))
+              : undefined;
+          const effLeadList =
+            draft.itemType === 'plan_ahead'
+              ? Array.isArray(draft.leadTimesDays) && draft.leadTimesDays.length > 0
+                ? draft.leadTimesDays
+                : [Math.max(1, draft.leadDaysBefore ?? 5), 2, 0]
+              : undefined;
+          const remId = createSafeId('rem');
+          const reminder: ReminderItem = {
+            id: remId,
+            ownerId,
+            rawText: draft.title.trim().slice(0, 500),
+            title: draft.title.trim().slice(0, 200),
+            dueAtMs,
+            dueAtIso: new Date(dueAtMs).toISOString(),
+            status: 'pending',
+            source,
+            isVital: Boolean(draft.isVital),
+            snoozeCount: 0,
+            scope,
+            todayMode: effTodayMode,
+            repeatFrequencyMinutes: effFreqMin,
+            itemType: draft.itemType,
+            targetCount:
+              draft.itemType === 'counted' ? Math.max(2, draft.targetCount ?? 2) : undefined,
+            currentCount: draft.itemType === 'counted' ? 0 : undefined,
+            leadDaysBefore:
+              draft.itemType === 'plan_ahead' ? Math.max(1, draft.leadDaysBefore ?? 5) : undefined,
+            leadTimesDays: effLeadList,
+            reminderMode: draft.reminderMode,
+            recurrence: draft.recurrence,
+            dueWindowEndMs,
+            notes: draft.notes?.trim() ? draft.notes.trim().slice(0, 240) : undefined,
+            lastResetPeriodKey:
+              draft.itemType === 'repeating' ||
+              (draft.itemType === 'plan_ahead' && draft.recurrence !== 'none')
+                ? getRecurrencePeriodKey(draft.recurrence, scope, dueAtMs)
+                : undefined,
+            pendingSync: !isOnline || !user,
+            clientCreatedAtMs: now,
+            clientUpdatedAtMs: now,
+          };
+          newReminders.push(reminder);
+          if (!isOnline || !user) {
+            newSyncOps.push({
+              id: createSafeId('op'),
+              collection: 'reminders',
+              action: 'upsert',
+              docId: remId,
+              createdAtMs: now,
+            });
+          }
+        }
+      }
+
+      setState((prev) => {
+        const dedupedKeys = new Set(newSyncOps.map((op) => `${op.collection}:${op.docId}`));
+        return {
+          ...prev,
+          reminders: [...newReminders, ...prev.reminders],
+          routines: [...prev.routines, ...newRoutines],
+          brainDumpItems: [...prev.brainDumpItems, ...newBrainDumpItems],
+          syncQueue: [
+            ...prev.syncQueue.filter((q) => !dedupedKeys.has(`${q.collection}:${q.docId}`)),
+            ...newSyncOps,
+          ],
+        };
+      });
+
+      const firstToday =
+        newReminders.find((r) => isTodayTimelineReminder(r)) ?? newReminders[0] ?? null;
+      if (firstToday) {
+        setLastCaptured(firstToday);
+      }
+
+      playSound('saved');
+      showToast(
+        options?.customToast ??
+          (selected.length === 1
+            ? `Saved "${selected[0].title}"`
+            : `Saved ${selected.length} items across your planner`)
+      );
+
+      if (options?.speakConfirmation !== false) {
+        const prefs = stateRef.current.preferences;
+        const spokenConfirmation = formatPersonalizedConfirmation(
+          prefs.preferredName || user?.displayName,
+          selected.map((s) => ({
+            title: s.title,
+            destination: s.destination === 'routines' ? 'today' : s.destination,
+            todayMode: s.todayMode,
+            dueAtMs: s.dueAtMs,
+          })),
+          prefs.dotTone ?? 'gentle'
+        );
+        void speakAsDot(spokenConfirmation, {
+          gender: prefs.dotVoiceGender ?? 'female',
+          tone: prefs.dotTone ?? 'gentle',
+          muted: Boolean(prefs.dotVoiceMuted),
+          volume: typeof prefs.soundVolume === 'number' ? prefs.soundVolume : 0.85,
+          isOnline,
+        });
+      }
+
+      if (isOnline && user) {
+        for (const rem of newReminders) {
+          void upsertReminderInCloud(user.uid, rem).catch(() => {});
+        }
+        for (const rt of newRoutines) {
+          void upsertRoutineInCloud(user.uid, rt).catch(() => {});
+        }
+        for (const bd of newBrainDumpItems) {
+          void upsertPlannerItemInCloud(user.uid, {
+            id: bd.id,
+            ownerId: user.uid,
+            kind: 'brain_dump',
+            scopeKey: bd.weekKey,
+            category: bd.category,
+            title: bd.title,
+            done: bd.done,
+            isPriority: bd.isPriority,
+            linkedReminderId: bd.linkedReminderId,
+          }).catch(() => {});
+        }
+      }
+    },
+    [isOnline, user, showToast]
+  );
+
   const fetchDotChatReply = useCallback(
     async (
       messageContent: string,
       priorHistory: Array<{ role: string; content: string }>,
-      image?: CompressedImageResult
+      image?: CompressedImageResult,
+      pendingProposalMessage?: DotChatMessage | null
     ): Promise<{
       replyText: string;
       spokenText: string;
+      proposedActions?: DotCandidateItem[];
+      confirmSave?: boolean;
       isError: boolean;
       isOfflineFailure: boolean;
     }> => {
@@ -1380,6 +1602,10 @@ export default function App() {
           .filter((b) => b.weekKey === weekKey && !b.done)
           .slice(0, 10)
           .map((b) => ({ title: b.title, category: b.category }));
+        const activeRoutines = stateRef.current.routines
+          .filter((r) => r.active)
+          .slice(0, 10)
+          .map((r) => ({ title: r.title, timeOfDay: r.timeOfDay }));
 
         const resp = await fetch('/api/dot-chat', {
           method: 'POST',
@@ -1390,6 +1616,10 @@ export default function App() {
             imageBase64: image?.base64,
             imageMimeType: image?.mimeType,
             history: priorHistory,
+            pendingProposedActions: pendingProposalMessage?.proposedActions ?? [],
+            nowIso: new Date(now).toISOString(),
+            localTimeString: new Date(now).toString(),
+            timezoneOffsetMinutes: new Date().getTimezoneOffset(),
             context: {
               preferredName: prefs.preferredName || user?.displayName || '',
               pronouns: prefs.pronouns || '',
@@ -1398,6 +1628,7 @@ export default function App() {
               moodToday: stateRef.current.dailyMoods[todayKey] || '',
               todayTasks,
               brainDumpItems: openDump,
+              routines: activeRoutines,
             },
           }),
         });
@@ -1405,6 +1636,8 @@ export default function App() {
           const data = (await resp.json()) as {
             reply?: string;
             spokenReply?: string;
+            proposedActions?: DotCandidateItem[];
+            confirmSave?: boolean;
           };
           if (typeof data.reply === 'string' && data.reply.trim()) {
             const replyText = data.reply.trim();
@@ -1412,7 +1645,17 @@ export default function App() {
               typeof data.spokenReply === 'string' && data.spokenReply.trim()
                 ? data.spokenReply.trim()
                 : replyText.slice(0, 220);
-            return { replyText, spokenText, isError: false, isOfflineFailure: false };
+            const proposedActions = Array.isArray(data.proposedActions) && data.proposedActions.length > 0
+              ? data.proposedActions
+              : undefined;
+            return {
+              replyText,
+              spokenText,
+              proposedActions,
+              confirmSave: Boolean(data.confirmSave),
+              isError: false,
+              isOfflineFailure: false,
+            };
           }
         }
       } catch {
@@ -1453,13 +1696,21 @@ export default function App() {
         clientCreatedAtMs: now,
       };
 
-      const priorHistory = stateRef.current.chatMessages
-        .filter((m) => !m.isError)
-        .slice(-10)
-        .map((m) => ({
-          role: m.role,
-          content: m.content,
-        }));
+      const validHistoryMsgs = stateRef.current.chatMessages.filter((m) => !m.isError);
+      const priorHistory = validHistoryMsgs.slice(-10).map((m) => ({
+        role: m.role,
+        content: m.content,
+      }));
+      const latestPendingProposal =
+        [...validHistoryMsgs]
+          .reverse()
+          .find(
+            (m) =>
+              m.role === 'assistant' &&
+              !m.actionsCommitted &&
+              Array.isArray(m.proposedActions) &&
+              m.proposedActions.length > 0
+          ) ?? null;
 
       setState((prev) => ({
         ...prev,
@@ -1484,37 +1735,75 @@ export default function App() {
       }
 
       setIsDotChatThinking(true);
-      const result = await fetchDotChatReply(userMsg.content, priorHistory, image);
+      const result = await fetchDotChatReply(
+        userMsg.content,
+        priorHistory,
+        image,
+        latestPendingProposal
+      );
 
       const replyNow = Date.now();
+      let actionsToAttach = result.proposedActions;
+      let commitNow = false;
+
+      if (result.confirmSave && !result.isError) {
+        const candidatePool =
+          actionsToAttach && actionsToAttach.length > 0
+            ? actionsToAttach
+            : latestPendingProposal?.proposedActions ?? [];
+        const hasUncertain = candidatePool.some((c) => Boolean(c.uncertainReason));
+        if (candidatePool.length > 0 && !hasUncertain) {
+          commitDotCandidateItems(candidatePool, 'gemini', { speakConfirmation: false });
+          actionsToAttach = candidatePool;
+          commitNow = true;
+        }
+      }
+
       const assistantMsg: DotChatMessage = {
         id: createSafeId('msg'),
         ownerId,
         role: 'assistant',
         content: result.replyText,
+        proposedActions: actionsToAttach,
+        actionsCommitted: commitNow || undefined,
+        actionSummary:
+          commitNow && actionsToAttach
+            ? `Saved ${actionsToAttach.length} item${actionsToAttach.length === 1 ? '' : 's'}`
+            : undefined,
         isError: result.isError || undefined,
         retryText: result.isError ? userMsg.content : undefined,
         pendingSync: !result.isError && (!navOnline || !user),
         clientCreatedAtMs: replyNow,
       };
 
-      setState((prev) => ({
-        ...prev,
-        chatMessages: [...prev.chatMessages, assistantMsg],
-        syncQueue:
-          result.isError || (navOnline && user)
-            ? prev.syncQueue
-            : [
-                ...prev.syncQueue,
-                {
-                  id: createSafeId('op'),
-                  collection: 'chatMessages' as const,
-                  action: 'upsert' as const,
-                  docId: assistantMsg.id,
-                  createdAtMs: replyNow,
-                },
-              ],
-      }));
+      setState((prev) => {
+        // Supersede older uncommitted proposal card when Dot returns an updated proposal list
+        const updatedHistory =
+          actionsToAttach && latestPendingProposal
+            ? prev.chatMessages.map((m) =>
+                m.id === latestPendingProposal.id
+                  ? { ...m, proposedActions: undefined }
+                  : m
+              )
+            : prev.chatMessages;
+        return {
+          ...prev,
+          chatMessages: [...updatedHistory, assistantMsg],
+          syncQueue:
+            result.isError || (navOnline && user)
+              ? prev.syncQueue
+              : [
+                  ...prev.syncQueue,
+                  {
+                    id: createSafeId('op'),
+                    collection: 'chatMessages' as const,
+                    action: 'upsert' as const,
+                    docId: assistantMsg.id,
+                    createdAtMs: replyNow,
+                  },
+                ],
+        };
+      });
 
       setIsDotChatThinking(false);
       playUiSound(result.isError ? 'error' : 'saved');
@@ -1534,8 +1823,73 @@ export default function App() {
         });
       }
     },
-    [fetchDotChatReply, isOnline, user]
+    [commitDotCandidateItems, fetchDotChatReply, isOnline, user]
   );
+
+  const handleUpdateChatProposedAction = useCallback(
+    (messageId: string, tempId: string, patch: Partial<DotCandidateItem>) => {
+      setState((prev) => ({
+        ...prev,
+        chatMessages: prev.chatMessages.map((m) =>
+          m.id === messageId && Array.isArray(m.proposedActions)
+            ? {
+                ...m,
+                proposedActions: m.proposedActions.map((act) =>
+                  act.tempId === tempId ? { ...act, ...patch } : act
+                ),
+              }
+            : m
+        ),
+      }));
+    },
+    []
+  );
+
+  const handleRemoveChatProposedAction = useCallback((messageId: string, tempId: string) => {
+    setState((prev) => ({
+      ...prev,
+      chatMessages: prev.chatMessages.map((m) =>
+        m.id === messageId && Array.isArray(m.proposedActions)
+          ? {
+              ...m,
+              proposedActions: m.proposedActions.filter((act) => act.tempId !== tempId),
+            }
+          : m
+      ),
+    }));
+  }, []);
+
+  const handleConfirmChatProposedActions = useCallback(
+    (messageId: string) => {
+      const targetMsg = stateRef.current.chatMessages.find((m) => m.id === messageId);
+      if (!targetMsg || targetMsg.actionsCommitted || !targetMsg.proposedActions?.length) return;
+      commitDotCandidateItems(targetMsg.proposedActions, 'gemini', { speakConfirmation: true });
+      setState((prev) => ({
+        ...prev,
+        chatMessages: prev.chatMessages.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                actionsCommitted: true,
+                actionSummary: `Saved ${targetMsg.proposedActions!.length} item${
+                  targetMsg.proposedActions!.length === 1 ? '' : 's'
+                }`,
+              }
+            : m
+        ),
+      }));
+    },
+    [commitDotCandidateItems]
+  );
+
+  const handleDismissChatProposedActions = useCallback((messageId: string) => {
+    setState((prev) => ({
+      ...prev,
+      chatMessages: prev.chatMessages.map((m) =>
+        m.id === messageId ? { ...m, proposedActions: undefined } : m
+      ),
+    }));
+  }, []);
 
   const handleRetryDotChatMessage = useCallback(
     async (failedMsg: DotChatMessage) => {
@@ -1566,6 +1920,7 @@ export default function App() {
         ownerId,
         role: 'assistant',
         content: result.replyText,
+        proposedActions: result.proposedActions,
         isError: result.isError || undefined,
         retryText: result.isError ? prompt : undefined,
         pendingSync: !result.isError && (!navOnline || !user),
@@ -1640,6 +1995,7 @@ export default function App() {
     async (image: CompressedImageResult) => {
       setIsAnalyzingImage(true);
       const now = Date.now();
+      const targetContext = pendingImageDefaultDest === 'brain_dump' ? 'brain_dump' : 'home';
       let nextDraft: DotDraftState | null = null;
 
       if (isOnline) {
@@ -1674,6 +2030,7 @@ export default function App() {
                 dotNote: data.dotNote || 'I read this from your photo',
                 items: data.items,
                 source: 'gemini',
+                targetContext,
               };
             }
           }
@@ -1695,6 +2052,7 @@ export default function App() {
             {
               tempId: createSafeId('dot_img'),
               destination: pendingImageDefaultDest,
+              classification: pendingImageDefaultDest === 'brain_dump' ? 'personal_note' : 'task',
               brainDumpCategory: pendingImageDefaultDest === 'brain_dump' ? 'unsorted' : undefined,
               title: `Notes from ${image.fileName.replace(/\.[^.]+$/, '')}`.slice(0, 120),
               todayMode: pendingImageDefaultDest === 'today' ? 'anytime' : undefined,
@@ -1703,19 +2061,22 @@ export default function App() {
               reminderMode: 'daily_until_done',
               dueAtMs: now + 3_600_000,
               dueAtIso: new Date(now + 3_600_000).toISOString(),
+              hasExplicitDateTime: false,
               isVital: false,
               explanation: 'Ready to edit and save',
+              uncertainReason: 'Verify text read from image before saving',
               selected: true,
             },
           ],
           source: 'rule',
+          targetContext,
         };
       }
 
       setIsAnalyzingImage(false);
       setPendingUploadedImage(null);
       setDotDraftState(nextDraft);
-      setActiveTab('capture');
+      setActiveTab(targetContext === 'brain_dump' ? 'brain-dump' : 'capture');
       playSound('saved');
     },
     [isOnline, pendingImageDefaultDest, user]
@@ -1781,18 +2142,24 @@ export default function App() {
   );
 
   // --- Capture & Dot Confirm Card Actions ---
-  const handleCaptureSubmit = async (rawText: string) => {
+  const handleCaptureSubmit = async (
+    rawText: string,
+    targetContext: 'home' | 'brain_dump' = 'home'
+  ) => {
     const cleanText = rawText.trim();
     if (!cleanText) return;
 
-    if (classifyCaptureIntentOffline(cleanText) === 'chat') {
+    if (targetContext === 'home' && classifyCaptureIntentOffline(cleanText) === 'chat') {
       setAskDotOpen(true);
       await handleSendDotChatMessage(cleanText);
       return;
     }
 
     const now = Date.now();
-    let draftState = interpretCaptureOffline(cleanText, now);
+    let draftState: DotDraftState = {
+      ...interpretCaptureOffline(cleanText, now),
+      targetContext,
+    };
 
     if (isOnline && shouldAllowAiForContent('capture', stateRef.current.preferences.aiAllowGratitude)) {
       setIsParsingOnline(true);
@@ -1805,6 +2172,7 @@ export default function App() {
           signal: controller.signal,
           body: JSON.stringify({
             text: cleanText,
+            targetContext,
             userName: stateRef.current.preferences.preferredName || user?.displayName || '',
             nowIso: new Date(now).toISOString(),
             localTimeString: new Date(now).toString(),
@@ -1848,6 +2216,7 @@ export default function App() {
                 : undefined,
               items: aiData.items,
               source: aiData.source === 'gemini' ? 'gemini' : 'rule',
+              targetContext,
             };
           }
         }
@@ -1869,6 +2238,7 @@ export default function App() {
             destination: fallbackParsed.hasExplicitScopeOrTime
               ? fallbackParsed.scope ?? 'today'
               : 'brain_dump',
+            classification: fallbackParsed.hasExplicitScopeOrTime ? 'task' : 'personal_note',
             brainDumpCategory: fallbackParsed.hasExplicitScopeOrTime ? undefined : 'unsorted',
             title: fallbackParsed.title,
             itemType: fallbackParsed.itemType ?? 'one_off',
@@ -1882,6 +2252,7 @@ export default function App() {
             reminderMode: fallbackParsed.reminderMode ?? 'daily_until_done',
             dueAtMs: fallbackParsed.dueAtMs,
             dueAtIso: fallbackParsed.dueAtIso,
+            hasExplicitDateTime: fallbackParsed.hasExplicitScopeOrTime,
             isVital: fallbackParsed.isVital,
             notes: fallbackParsed.notes,
             explanation: 'Ready to save',
@@ -1939,6 +2310,7 @@ export default function App() {
         suggestedOptions: undefined,
         items: reparsed.items.length > 0 ? reparsed.items : prev.items,
         source: prev.source,
+        targetContext: prev.targetContext,
       };
     });
   };
@@ -1967,6 +2339,42 @@ export default function App() {
     );
   };
 
+  const handleRemoveDotDraftItem = (tempId: string) => {
+    setDotDraftState((prev) => {
+      if (!prev) return null;
+      const nextItems = prev.items.filter((i) => i.tempId !== tempId);
+      return nextItems.length > 0 ? { ...prev, items: nextItems } : null;
+    });
+  };
+
+  const handleAddDotDraftItem = () => {
+    const now = Date.now();
+    setDotDraftState((prev) => {
+      if (!prev) return null;
+      const dest = prev.targetContext === 'brain_dump' ? 'brain_dump' : 'today';
+      const newItem: DotCandidateItem = {
+        tempId: createSafeId('dot'),
+        destination: dest,
+        classification: dest === 'brain_dump' ? 'personal_note' : 'task',
+        brainDumpCategory: dest === 'brain_dump' ? 'unsorted' : undefined,
+        title: 'New item',
+        todayMode: dest === 'today' ? 'anytime' : undefined,
+        itemType: 'one_off',
+        recurrence: 'none',
+        reminderMode: 'daily_until_done',
+        dueAtMs: now + 3_600_000,
+        dueAtIso: new Date(now + 3_600_000).toISOString(),
+        hasExplicitDateTime: false,
+        isVital: false,
+        selected: true,
+      };
+      return {
+        ...prev,
+        items: [...prev.items, newItem],
+      };
+    });
+  };
+
   const handleDiscardDotDrafts = () => {
     playSound('delete');
     setDotDraftState(null);
@@ -1974,164 +2382,8 @@ export default function App() {
 
   const handleSaveDotDrafts = () => {
     if (!dotDraftState) return;
-    const selected = dotDraftState.items.filter((i) => i.selected && i.title.trim());
-    if (selected.length === 0) return;
-
-    const now = Date.now();
-    const ownerId = user?.uid ?? 'local';
-    const weekKey = getWeekKeyMonday(now);
-    const newReminders: ReminderItem[] = [];
-    const newBrainDumpItems: BrainDumpItem[] = [];
-    const newSyncOps: LocalCompanionState['syncQueue'] = [];
-
-    for (const draft of selected) {
-      if (draft.destination === 'brain_dump') {
-        const category: BrainDumpCategory = draft.brainDumpCategory ?? 'unsorted';
-        const bdItem: BrainDumpItem = {
-          id: createSafeId('bd'),
-          ownerId,
-          weekKey,
-          category,
-          title: draft.title.trim().slice(0, 200),
-          done: false,
-          pendingSync: !isOnline || !user,
-          clientCreatedAtMs: now,
-          clientUpdatedAtMs: now,
-        };
-        newBrainDumpItems.push(bdItem);
-        if (!isOnline || !user) {
-          newSyncOps.push({
-            id: createSafeId('op'),
-            collection: 'plannerItems',
-            action: 'upsert',
-            docId: bdItem.id,
-            createdAtMs: now,
-          });
-        }
-      } else {
-        const scope: ItemScope =
-          draft.destination === 'month'
-            ? 'month'
-            : draft.destination === 'week'
-            ? 'week'
-            : 'today';
-        const dueAtMs = Number.isFinite(draft.dueAtMs) ? draft.dueAtMs : now + 3_600_000;
-        const dueWindowEndMs = computeDueWindowEndMs(scope, dueAtMs);
-        const effTodayMode = scope === 'today' ? draft.todayMode ?? 'anytime' : undefined;
-        const effFreqMin =
-          effTodayMode === 'before_time'
-            ? Math.max(5, Math.min(1440, draft.repeatFrequencyMinutes ?? 30))
-            : undefined;
-        const effLeadList =
-          draft.itemType === 'plan_ahead'
-            ? Array.isArray(draft.leadTimesDays) && draft.leadTimesDays.length > 0
-              ? draft.leadTimesDays
-              : [Math.max(1, draft.leadDaysBefore ?? 5), 2, 0]
-            : undefined;
-        const remId = createSafeId('rem');
-        const reminder: ReminderItem = {
-          id: remId,
-          ownerId,
-          rawText: draft.title.trim().slice(0, 500),
-          title: draft.title.trim().slice(0, 200),
-          dueAtMs,
-          dueAtIso: new Date(dueAtMs).toISOString(),
-          status: 'pending',
-          source: dotDraftState.source,
-          isVital: Boolean(draft.isVital),
-          snoozeCount: 0,
-          scope,
-          todayMode: effTodayMode,
-          repeatFrequencyMinutes: effFreqMin,
-          itemType: draft.itemType,
-          targetCount:
-            draft.itemType === 'counted' ? Math.max(2, draft.targetCount ?? 2) : undefined,
-          currentCount: draft.itemType === 'counted' ? 0 : undefined,
-          leadDaysBefore:
-            draft.itemType === 'plan_ahead' ? Math.max(1, draft.leadDaysBefore ?? 5) : undefined,
-          leadTimesDays: effLeadList,
-          reminderMode: draft.reminderMode,
-          recurrence: draft.recurrence,
-          dueWindowEndMs,
-          notes: draft.notes?.trim() ? draft.notes.trim().slice(0, 240) : undefined,
-          lastResetPeriodKey:
-            draft.itemType === 'repeating' ||
-            (draft.itemType === 'plan_ahead' && draft.recurrence !== 'none')
-              ? getRecurrencePeriodKey(draft.recurrence, scope, dueAtMs)
-              : undefined,
-          pendingSync: !isOnline || !user,
-          clientCreatedAtMs: now,
-          clientUpdatedAtMs: now,
-        };
-        newReminders.push(reminder);
-        if (!isOnline || !user) {
-          newSyncOps.push({
-            id: createSafeId('op'),
-            collection: 'reminders',
-            action: 'upsert',
-            docId: remId,
-            createdAtMs: now,
-          });
-        }
-      }
-    }
-
-    setState((prev) => ({
-      ...prev,
-      reminders: [...newReminders, ...prev.reminders],
-      brainDumpItems: [...prev.brainDumpItems, ...newBrainDumpItems],
-      syncQueue: [...prev.syncQueue, ...newSyncOps],
-    }));
-
-    const firstToday = newReminders.find((r) => isTodayTimelineReminder(r)) ?? newReminders[0] ?? null;
-    if (firstToday) {
-      setLastCaptured(firstToday);
-    }
-
+    commitDotCandidateItems(dotDraftState.items, dotDraftState.source);
     setDotDraftState(null);
-    playSound('saved');
-    showToast(
-      selected.length === 1
-        ? `Saved "${selected[0].title}"`
-        : `Saved ${selected.length} items across your planner`
-    );
-
-    const prefs = stateRef.current.preferences;
-    const spokenConfirmation = formatPersonalizedConfirmation(
-      prefs.preferredName || user?.displayName,
-      selected.map((s) => ({
-        title: s.title,
-        destination: s.destination,
-        todayMode: s.todayMode,
-        dueAtMs: s.dueAtMs,
-      })),
-      prefs.dotTone ?? 'gentle'
-    );
-    void speakAsDot(spokenConfirmation, {
-      gender: prefs.dotVoiceGender ?? 'female',
-      tone: prefs.dotTone ?? 'gentle',
-      muted: Boolean(prefs.dotVoiceMuted),
-      volume: typeof prefs.soundVolume === 'number' ? prefs.soundVolume : 0.85,
-      isOnline,
-    });
-
-    if (isOnline && user) {
-      for (const rem of newReminders) {
-        void upsertReminderInCloud(user.uid, rem).catch(() => {});
-      }
-      for (const bd of newBrainDumpItems) {
-        void upsertPlannerItemInCloud(user.uid, {
-          id: bd.id,
-          ownerId: user.uid,
-          kind: 'brain_dump',
-          scopeKey: bd.weekKey,
-          category: bd.category,
-          title: bd.title,
-          done: bd.done,
-          linkedReminderId: bd.linkedReminderId,
-        }).catch(() => {});
-      }
-    }
   };
 
   const handleIncrementReminderCount = (id: string, delta: number) => {
@@ -3286,22 +3538,41 @@ export default function App() {
           body: JSON.stringify({
             deviceId: getOrCreateDeviceId(),
             title: 'Companion Reminders Active',
-            body: 'Your reminders and morning plan are ready on this device.',
+            body: 'Your background reminders and morning plan are active on this device.',
           }),
         });
-        if (resp.ok) return 'Test reminder sent to this device.';
+        if (resp.ok) return 'Background Web Push test sent to this device.';
+        const errBody = (await resp.json().catch(() => ({}))) as { error?: string; code?: string };
+        if (errBody.code === 'SUBSCRIPTION_EXPIRED') {
+          return 'Push subscription expired — tap "Turn on phone reminders" again to refresh.';
+        }
+        if (errBody.code === 'VAPID_NOT_CONFIGURED') {
+          const localShown = await showSwNotification({
+            title: 'Companion Local Reminder Active',
+            body: 'Server Web Push keys are not configured yet; local device alerts work while cached.',
+            kind: 'briefing',
+            id: `test_${Date.now()}`,
+          });
+          return localShown
+            ? 'Local notification shown (server Web Push VAPID keys are not configured yet).'
+            : errBody.error || 'Web Push VAPID keys are not configured on the server yet.';
+        }
       } catch {
-        // Fallback to local SW notification
+        // Fallback to local SW notification below
       }
     }
     const localShown = await showSwNotification({
       title: 'Companion Reminders Active',
-      body: 'Reminders are working on this device.',
+      body: isOnline
+        ? 'Reminders are working on this device.'
+        : 'Offline right now — local alerts work while Companion is cached; background server push resumes online.',
       kind: 'briefing',
       id: `test_${Date.now()}`,
     });
     return localShown
-      ? 'Test reminder displayed.'
+      ? isOnline
+        ? 'Local test reminder displayed.'
+        : 'Offline local reminder displayed (background push requires internet).'
       : 'Tap "Turn on reminders" first and choose Allow.';
   };
 
@@ -3756,11 +4027,13 @@ export default function App() {
                     pendingMicStart={pendingMicStart}
                     onConsumeMicStart={() => setPendingMicStart(false)}
                     sundayRestEnabled={state.preferences.sundayRestEnabled !== false}
-                    onCaptureSubmit={handleCaptureSubmit}
+                    onCaptureSubmit={(txt) => handleCaptureSubmit(txt, 'home')}
                     onUpdateDotCleanedTranscript={handleUpdateDotCleanedTranscript}
                     onApplyDotClarificationOption={handleApplyDotClarificationOption}
                     onToggleDotDraftSelect={handleToggleDotDraftSelect}
                     onUpdateDotDraftItem={handleUpdateDotDraftItem}
+                    onRemoveDotDraftItem={handleRemoveDotDraftItem}
+                    onAddDotDraftItem={handleAddDotDraftItem}
                     onSaveDotDrafts={handleSaveDotDrafts}
                     onDiscardDotDrafts={handleDiscardDotDrafts}
                     onShiftTime={(id, delta) =>
@@ -3868,11 +4141,22 @@ export default function App() {
                     weekKey={getWeekKeyMonday(nowTick)}
                     items={state.brainDumpItems}
                     nowTick={nowTick}
+                    dotDraft={dotDraftState}
+                    isSmartCapturing={isParsingOnline}
                     onOpenWeek={() => {
                       setTodaySubView('week');
                       handleSelectTab('today');
                     }}
                     onAddItem={handleAddBrainDumpItem}
+                    onSmartCapture={(txt) => handleCaptureSubmit(txt, 'brain_dump')}
+                    onUpdateDotCleanedTranscript={handleUpdateDotCleanedTranscript}
+                    onApplyDotClarificationOption={handleApplyDotClarificationOption}
+                    onToggleDotDraftSelect={handleToggleDotDraftSelect}
+                    onUpdateDotDraftItem={handleUpdateDotDraftItem}
+                    onRemoveDotDraftItem={handleRemoveDotDraftItem}
+                    onAddDotDraftItem={handleAddDotDraftItem}
+                    onSaveDotDrafts={handleSaveDotDrafts}
+                    onDiscardDotDrafts={handleDiscardDotDrafts}
                     onToggleDone={handleToggleBrainDumpItem}
                     onTogglePriority={handleToggleBrainDumpPriority}
                     onSnoozeItem={(item) =>
@@ -4345,6 +4629,10 @@ export default function App() {
         }}
         onSendMessage={handleSendDotChatMessage}
         onRetryMessage={handleRetryDotChatMessage}
+        onUpdateProposedAction={handleUpdateChatProposedAction}
+        onRemoveProposedAction={handleRemoveChatProposedAction}
+        onConfirmProposedActions={handleConfirmChatProposedActions}
+        onDismissProposedActions={handleDismissChatProposedActions}
         onClearHistory={handleClearChatHistory}
         onClose={() => setAskDotOpen(false)}
       />

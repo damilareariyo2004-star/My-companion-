@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, HelpCircle, Pencil, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, HelpCircle, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type {
   BrainDumpCategory,
+  ClassificationKind,
   DotCandidateItem,
   DotDestination,
   DotDraftState,
@@ -10,7 +11,7 @@ import type {
   ReminderMode,
   TodayMode,
 } from '../types/companion';
-import { BRAIN_DUMP_CARDS, formatClockTime } from '../utils/routineEngine';
+import { BRAIN_DUMP_CARDS, formatClockTime, formatTimeOfDay12h } from '../utils/routineEngine';
 import { formatExactTime } from '../utils/captureParser';
 import { MascotAvatar } from './CompanionMascot';
 import { primeDotAudioPlayer } from '../services/dotVoice';
@@ -23,6 +24,8 @@ interface DotConfirmCardProps {
   onApplyClarificationOption?: (option: string) => void;
   onToggleSelect: (tempId: string) => void;
   onUpdateItem: (tempId: string, patch: Partial<DotCandidateItem>) => void;
+  onRemoveItem?: (tempId: string) => void;
+  onAddItem?: () => void;
   onSaveSelected: () => void;
   onDiscard: () => void;
 }
@@ -33,6 +36,17 @@ const DESTINATION_LABELS: Record<DotDestination, string> = {
   month: 'This month',
   routines: 'Routines',
   brain_dump: 'Brain Dump',
+};
+
+const CLASSIFICATION_LABELS: Record<ClassificationKind, string> = {
+  task: 'Task',
+  scheduled_activity: 'Scheduled',
+  reminder: 'Reminder',
+  routine: 'Routine',
+  project: 'Project',
+  idea: 'Idea',
+  personal_note: 'Personal note',
+  important_info: 'Important info',
 };
 
 const TYPE_LABELS: Record<ItemType, string> = {
@@ -89,6 +103,8 @@ export function DotConfirmCard({
   onApplyClarificationOption,
   onToggleSelect,
   onUpdateItem,
+  onRemoveItem,
+  onAddItem,
   onSaveSelected,
   onDiscard,
 }: DotConfirmCardProps) {
@@ -308,16 +324,33 @@ export function DotConfirmCard({
                             }`
                           : ''}
                       </span>
-                      <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
-                        {TYPE_LABELS[item.itemType]}
-                        {item.itemType === 'counted' && item.targetCount
-                          ? ` (0/${item.targetCount})`
-                          : ''}
-                        {item.itemType === 'plan_ahead' ? ` (${formatLeadList(item)})` : ''}
-                        {item.itemType === 'repeating' && item.recurrence !== 'none'
-                          ? ` (${item.recurrence})`
-                          : ''}
-                      </span>
+
+                      {item.classification && (
+                        <span
+                          data-testid={`dot-item-kind-${item.tempId}`}
+                          className="rounded-lg bg-[#EEF2FF] dark:bg-[#1E2B4D] border border-[#C7D2FE] dark:border-[#374878] px-2 py-0.5 text-[11px] font-black text-[#4338CA] dark:text-[#A5B4FC]"
+                        >
+                          {CLASSIFICATION_LABELS[item.classification]}
+                        </span>
+                      )}
+
+                      {item.destination === 'routines' ? (
+                        <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                          Daily at {formatTimeOfDay12h(item.routineTimeOfDay || '08:00')} · every{' '}
+                          {item.routineIntervalMinutes ?? 15} min
+                        </span>
+                      ) : (
+                        <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                          {TYPE_LABELS[item.itemType]}
+                          {item.itemType === 'counted' && item.targetCount
+                            ? ` (0/${item.targetCount})`
+                            : ''}
+                          {item.itemType === 'plan_ahead' ? ` (${formatLeadList(item)})` : ''}
+                          {item.itemType === 'repeating' && item.recurrence !== 'none'
+                            ? ` (${item.recurrence})`
+                            : ''}
+                        </span>
+                      )}
 
                       {item.destination === 'today' && todayMode === 'before_time' && (
                         <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8] dark:text-[#93C5FD]">
@@ -332,11 +365,16 @@ export function DotConfirmCard({
                         </span>
                       )}
 
-                      {item.destination !== 'brain_dump' && item.destination !== 'today' && (
-                        <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                          {MODE_LABELS[item.reminderMode]} · {formatExactTime(item.dueAtMs)}
-                        </span>
-                      )}
+                      {item.destination !== 'brain_dump' &&
+                        item.destination !== 'today' &&
+                        item.destination !== 'routines' && (
+                          <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                            {MODE_LABELS[item.reminderMode]} ·{' '}
+                            {item.hasExplicitDateTime === false
+                              ? 'No fixed date'
+                              : formatExactTime(item.dueAtMs)}
+                          </span>
+                        )}
 
                       {item.isVital && (
                         <span className="rounded-lg bg-[#FFEDD5] dark:bg-[#29170F] border border-transparent dark:border-[#7C2D12] px-2 py-0.5 text-[11px] font-black text-[#C2410C] dark:text-[#FDBA74]">
@@ -344,6 +382,12 @@ export function DotConfirmCard({
                         </span>
                       )}
                     </div>
+                    {item.uncertainReason && (
+                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-[#FFF7ED] dark:bg-[#29170F] border border-[#FDBA74] dark:border-[#7C2D12] px-2 py-0.5 text-[11px] font-extrabold text-[#C2410C] dark:text-[#FDBA74]">
+                        <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>Needs confirmation: {item.uncertainReason}</span>
+                      </p>
+                    )}
                     {item.notes && (
                       <p className="mt-1 text-xs font-bold text-[#1D4ED8] dark:text-[#93C5FD]">{item.notes}</p>
                     )}
@@ -358,14 +402,30 @@ export function DotConfirmCard({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setEditingId(isEditing ? null : item.tempId)}
-                  className="shrink-0 min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-white dark:bg-[#131D33] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center gap-1 hover:bg-[#EFF6FF] dark:hover:bg-[#1E325C] transition"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  {isEditing ? 'Hide' : 'Change'}
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(isEditing ? null : item.tempId)}
+                    className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-white dark:bg-[#131D33] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center gap-1 hover:bg-[#EFF6FF] dark:hover:bg-[#1E325C] transition"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    {isEditing ? 'Hide' : 'Change'}
+                  </button>
+                  {onRemoveItem && items.length > 1 && (
+                    <button
+                      type="button"
+                      data-testid={`dot-remove-item-${item.tempId}`}
+                      aria-label={`Remove ${item.title}`}
+                      onClick={() => {
+                        playUiSound('delete');
+                        onRemoveItem(item.tempId);
+                      }}
+                      className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-white dark:bg-[#131D33] text-slate-500 dark:text-slate-400 hover:text-[#C2410C] dark:hover:text-[#FDBA74] flex items-center justify-center transition"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {isEditing && (
@@ -387,8 +447,8 @@ export function DotConfirmCard({
                     <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                       Destination
                     </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                      {(['today', 'week', 'month', 'brain_dump'] as DotDestination[]).map(
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                      {(['today', 'week', 'month', 'routines', 'brain_dump'] as DotDestination[]).map(
                         (dest) => (
                           <button
                             key={dest}
@@ -396,12 +456,22 @@ export function DotConfirmCard({
                             onClick={() =>
                               onUpdateItem(item.tempId, {
                                 destination: dest,
+                                classification:
+                                  dest === 'routines'
+                                    ? 'routine'
+                                    : item.classification === 'routine'
+                                    ? 'task'
+                                    : item.classification,
                                 brainDumpCategory:
                                   dest === 'brain_dump'
                                     ? item.brainDumpCategory ?? 'unsorted'
                                     : undefined,
                                 todayMode:
                                   dest === 'today' ? item.todayMode ?? 'anytime' : undefined,
+                                routineTimeOfDay:
+                                  dest === 'routines' ? item.routineTimeOfDay ?? '08:00' : undefined,
+                                routineIntervalMinutes:
+                                  dest === 'routines' ? item.routineIntervalMinutes ?? 15 : undefined,
                               })
                             }
                             className={`min-h-[44px] rounded-xl border-2 text-xs font-extrabold transition ${
@@ -415,6 +485,27 @@ export function DotConfirmCard({
                         )
                       )}
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                      Item classification
+                    </label>
+                    <select
+                      value={item.classification ?? 'task'}
+                      onChange={(e) =>
+                        onUpdateItem(item.tempId, {
+                          classification: e.target.value as ClassificationKind,
+                        })
+                      }
+                      className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
+                    >
+                      {(Object.keys(CLASSIFICATION_LABELS) as ClassificationKind[]).map((kind) => (
+                        <option key={kind} value={kind}>
+                          {CLASSIFICATION_LABELS[kind]}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {item.destination === 'brain_dump' && (
@@ -438,6 +529,46 @@ export function DotConfirmCard({
                           </option>
                         ))}
                       </select>
+                    </div>
+                  )}
+
+                  {item.destination === 'routines' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#2A3E66] p-3">
+                      <div>
+                        <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                          Daily time
+                        </label>
+                        <input
+                          type="time"
+                          value={item.routineTimeOfDay ?? '08:00'}
+                          onChange={(e) =>
+                            onUpdateItem(item.tempId, {
+                              routineTimeOfDay: e.target.value || '08:00',
+                            })
+                          }
+                          className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                          Repeat check-in interval (min)
+                        </label>
+                        <select
+                          value={item.routineIntervalMinutes ?? 15}
+                          onChange={(e) =>
+                            onUpdateItem(item.tempId, {
+                              routineIntervalMinutes: Number(e.target.value) || 15,
+                            })
+                          }
+                          className="companion-input w-full min-h-[44px] px-3 py-2 text-xs font-bold"
+                        >
+                          <option value={5}>Every 5 minutes</option>
+                          <option value={10}>Every 10 minutes</option>
+                          <option value={15}>Every 15 minutes</option>
+                          <option value={30}>Every 30 minutes</option>
+                          <option value={60}>Every 1 hour</option>
+                        </select>
+                      </div>
                     </div>
                   )}
 
@@ -540,7 +671,7 @@ export function DotConfirmCard({
                     </div>
                   )}
 
-                  {item.destination !== 'brain_dump' && (
+                  {item.destination !== 'brain_dump' && item.destination !== 'routines' && (
                     <>
                       <div>
                         <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
@@ -762,6 +893,21 @@ export function DotConfirmCard({
             </div>
           );
         })}
+
+        {onAddItem && (
+          <button
+            type="button"
+            data-testid="dot-add-another-item"
+            onClick={() => {
+              playUiSound('tap');
+              onAddItem();
+            }}
+            className="w-full min-h-[44px] rounded-2xl border-2 border-dashed border-[#93C5FD] dark:border-[#3B82F6]/50 bg-[#F8FAFF] dark:bg-[#192642]/60 hover:bg-[#EFF6FF] dark:hover:bg-[#1E325C] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center justify-center gap-1.5 transition"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.4} aria-hidden="true" />
+            <span>Add another item</span>
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-2.5 pt-1">

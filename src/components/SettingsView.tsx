@@ -52,6 +52,7 @@ import {
   type DotPlaybackStatus,
 } from '../services/dotVoice';
 import { PWAInstallButton } from './PWAInstallButton';
+import { fetchPushServerStatus, type PushServerStatus } from '../services/notifications';
 
 interface SettingsViewProps {
   preferences: UserPreferences;
@@ -167,6 +168,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     label: string;
     whereToAdd?: string;
   }>({ connected: null, label: 'Checking...' });
+  const [pushServerStatus, setPushServerStatus] = useState<PushServerStatus | null>(null);
 
   useEffect(() => {
     return subscribeDotPlaybackState((snap) => {
@@ -211,6 +213,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    if (!isOnline) {
+      setPushServerStatus(null);
+      return;
+    }
+    void fetchPushServerStatus().then((status) => {
+      if (active && status) {
+        setPushServerStatus(status);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOnline, notificationPermission]);
+
   const morningEnabled = preferences.morningBriefingEnabled !== false;
   const soundEnabled = preferences.soundEnabled !== false;
   const soundVolume = typeof preferences.soundVolume === 'number' ? preferences.soundVolume : 0.7;
@@ -231,12 +249,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     playSound('pop');
     const result = await onEnablePush();
     setPushFeedback(result.message);
+    if (isOnline) {
+      const updated = await fetchPushServerStatus();
+      if (updated) setPushServerStatus(updated);
+    }
   };
 
   const handleTestPush = async () => {
     playSound('pop');
     const msg = await onSendTestPush();
     setPushFeedback(msg);
+    if (isOnline) {
+      const updated = await fetchPushServerStatus();
+      if (updated) setPushServerStatus(updated);
+    }
   };
 
   const handleSendBriefing = async () => {
@@ -622,13 +648,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Turn on phone reminders
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => void handleTestPush()}
-                className="chunky-btn bg-white dark:bg-[#0F172A] text-[#1D4ED8] dark:text-[#93C5FD] border-2 border-[#BFDBFE] dark:border-[#3B82F6]/50 shadow-[0_4px_0_#93C5FD] dark:shadow-[0_4px_0_#1E3A8A] font-black text-xs px-4"
-              >
-                Send test push
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleTestPush()}
+                  className="chunky-btn bg-white dark:bg-[#0F172A] text-[#1D4ED8] dark:text-[#93C5FD] border-2 border-[#BFDBFE] dark:border-[#3B82F6]/50 shadow-[0_4px_0_#93C5FD] dark:shadow-[0_4px_0_#1E3A8A] font-black text-xs px-4"
+                >
+                  Send test push
+                </button>
+                {pushServerStatus?.configured && !pushServerStatus?.hasSubscription && (
+                  <button
+                    type="button"
+                    onClick={() => void handleEnablePush()}
+                    className="chunky-btn bg-white/15 hover:bg-white/25 text-white border border-white/40 font-black text-xs px-4"
+                  >
+                    Re-sync device push
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          <div
+            data-testid="push-status-summary"
+            className="rounded-[12px] bg-white/15 px-3.5 py-2.5 text-[11px] font-bold text-[#E3EDFF] space-y-1"
+          >
+            <p>
+              {!isOnline
+                ? 'Offline mode: local timers & cached alerts work while open; background push and AI wait for internet.'
+                : pushServerStatus?.configured === false
+                ? 'Server push keys (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY) are not configured yet — alerts work while Companion is open.'
+                : pushServerStatus?.subscriptionInvalidated
+                ? 'Previous push subscription expired — tap Re-sync device push above.'
+                : pushServerStatus?.hasSubscription
+                ? 'Background closed-app Web Push is active. Local open-app alerts also work offline.'
+                : 'Closed-app push requires permission + internet; local timers still work offline while cached.'}
+            </p>
+            {isOnline && pushServerStatus?.storageMode === 'ephemeral_tmp' && (
+              <p className="text-[#FDE68A]">
+                Note: Serverless temporary storage active — add KV/Upstash env vars in production for durable push schedules across cold starts.
+              </p>
             )}
           </div>
 

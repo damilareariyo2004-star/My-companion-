@@ -12,8 +12,17 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { DotChatMessage, DotTone, DotVoiceGender } from '../types/companion';
+import type {
+  ClassificationKind,
+  DotCandidateItem,
+  DotChatMessage,
+  DotDestination,
+  DotTone,
+  DotVoiceGender,
+} from '../types/companion';
 import { compressImageFile, type CompressedImageResult } from '../utils/imageCompress';
+import { formatExactTime } from '../utils/captureParser';
+import { formatTimeOfDay12h } from '../utils/routineEngine';
 import { MascotAvatar } from './CompanionMascot';
 import { playUiSound } from '../services/soundEngine';
 import {
@@ -39,6 +48,14 @@ interface DotChatDrawerProps {
   onToggleMute: () => void;
   onSendMessage: (text: string, image?: CompressedImageResult) => Promise<void>;
   onRetryMessage?: (failedMsg: DotChatMessage) => Promise<void>;
+  onUpdateProposedAction?: (
+    messageId: string,
+    tempId: string,
+    patch: Partial<DotCandidateItem>
+  ) => void;
+  onRemoveProposedAction?: (messageId: string, tempId: string) => void;
+  onConfirmProposedActions?: (messageId: string) => void;
+  onDismissProposedActions?: (messageId: string) => void;
   onClearHistory: () => void;
   onClose: () => void;
 }
@@ -62,6 +79,10 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
   onToggleMute,
   onSendMessage,
   onRetryMessage,
+  onUpdateProposedAction,
+  onRemoveProposedAction,
+  onConfirmProposedActions,
+  onDismissProposedActions,
   onClearHistory,
   onClose,
 }) => {
@@ -395,6 +416,191 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                       <p className="text-sm font-semibold whitespace-pre-wrap break-words leading-relaxed">
                         {msg.content}
                       </p>
+                    )}
+
+                    {/* Conversational Dot Proposed Actions Review Card */}
+                    {!isUser && Array.isArray(msg.proposedActions) && msg.proposedActions.length > 0 && (
+                      <div
+                        data-testid={`chat-proposed-actions-${msg.id}`}
+                        className="mt-2 rounded-[14px] border-2 border-[#93C5FD] dark:border-[#3B82F6]/45 bg-[#F4F8FF] dark:bg-[#192642] p-3 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8] dark:text-[#93C5FD]">
+                            {msg.actionsCommitted ? 'Saved to planner' : 'Proposed items (review before saving)'}
+                          </span>
+                          {msg.actionsCommitted && (
+                            <span className="rounded-full bg-[#DCFCE7] dark:bg-[#14532D] text-[#15803D] dark:text-[#86EFAC] px-2 py-0.5 text-[10px] font-black inline-flex items-center gap-1">
+                              <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
+                              Saved
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          {msg.proposedActions.map((act) => {
+                            const kindLabel: Record<ClassificationKind, string> = {
+                              task: 'Task',
+                              scheduled_activity: 'Scheduled',
+                              reminder: 'Reminder',
+                              routine: 'Routine',
+                              project: 'Project',
+                              idea: 'Idea',
+                              personal_note: 'Note',
+                              important_info: 'Info',
+                            };
+                            return (
+                              <div
+                                key={act.tempId}
+                                className="rounded-xl bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] p-2.5 space-y-2"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <input
+                                    type="text"
+                                    disabled={Boolean(msg.actionsCommitted)}
+                                    value={act.title}
+                                    onChange={(e) =>
+                                      onUpdateProposedAction?.(msg.id, act.tempId, {
+                                        title: e.target.value,
+                                      })
+                                    }
+                                    aria-label="Edit proposed action title"
+                                    className="flex-1 min-w-0 bg-transparent text-xs font-black text-slate-900 dark:text-slate-100 focus:outline-none border-b border-transparent focus:border-[#1D4ED8]"
+                                  />
+                                  {!msg.actionsCommitted && onRemoveProposedAction && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        playUiSound('delete');
+                                        onRemoveProposedAction(msg.id, act.tempId);
+                                      }}
+                                      aria-label={`Remove ${act.title}`}
+                                      className="p-1 text-slate-500 hover:text-[#C2410C] dark:text-slate-400"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black">
+                                  {act.classification && (
+                                    <span className="rounded-md bg-[#EEF2FF] dark:bg-[#1E2B4D] text-[#4338CA] dark:text-[#A5B4FC] px-1.5 py-0.5">
+                                      {kindLabel[act.classification] ?? act.classification}
+                                    </span>
+                                  )}
+                                  {!msg.actionsCommitted && onUpdateProposedAction ? (
+                                    <select
+                                      value={act.destination}
+                                      onChange={(e) => {
+                                        const nextDest = e.target.value as DotDestination;
+                                        onUpdateProposedAction(msg.id, act.tempId, {
+                                          destination: nextDest,
+                                          todayMode:
+                                            nextDest === 'today' ? act.todayMode ?? 'anytime' : undefined,
+                                          brainDumpCategory:
+                                            nextDest === 'brain_dump'
+                                              ? act.brainDumpCategory ?? 'unsorted'
+                                              : undefined,
+                                          routineTimeOfDay:
+                                            nextDest === 'routines' ? act.routineTimeOfDay ?? '08:00' : undefined,
+                                          routineIntervalMinutes:
+                                            nextDest === 'routines' ? act.routineIntervalMinutes ?? 15 : undefined,
+                                        });
+                                      }}
+                                      aria-label={`Destination for ${act.title}`}
+                                      className="rounded-md bg-[#DBEAFE] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-1.5 py-0.5"
+                                    >
+                                      <option value="today">Today</option>
+                                      <option value="week">This week</option>
+                                      <option value="month">This month</option>
+                                      <option value="routines">Routines</option>
+                                      <option value="brain_dump">Brain Dump</option>
+                                    </select>
+                                  ) : (
+                                    <span className="rounded-md bg-[#DBEAFE] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-1.5 py-0.5">
+                                      {act.destination}
+                                    </span>
+                                  )}
+
+                                  {act.destination === 'routines' ? (
+                                    <span className="rounded-md bg-[#F4F8FF] dark:bg-[#192642] text-slate-700 dark:text-slate-200 px-1.5 py-0.5">
+                                      Daily at {formatTimeOfDay12h(act.routineTimeOfDay || '08:00')}
+                                    </span>
+                                  ) : act.destination !== 'brain_dump' ? (
+                                    <span className="rounded-md bg-[#F4F8FF] dark:bg-[#192642] text-slate-700 dark:text-slate-200 px-1.5 py-0.5">
+                                      {act.hasExplicitDateTime === false
+                                        ? 'No fixed time'
+                                        : formatExactTime(act.dueAtMs)}
+                                    </span>
+                                  ) : null}
+
+                                  {!msg.actionsCommitted && onUpdateProposedAction ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateProposedAction(msg.id, act.tempId, {
+                                          isVital: !act.isVital,
+                                        })
+                                      }
+                                      className={`rounded-md px-1.5 py-0.5 transition ${
+                                        act.isVital
+                                          ? 'bg-[#FFEDD5] dark:bg-[#431407] text-[#C2410C] dark:text-[#FDBA74]'
+                                          : 'bg-slate-100 dark:bg-[#192642] text-slate-500 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {act.isVital ? 'Vital priority' : 'Normal'}
+                                    </button>
+                                  ) : (
+                                    act.isVital && (
+                                      <span className="rounded-md bg-[#FFEDD5] text-[#C2410C] px-1.5 py-0.5">
+                                        Vital
+                                      </span>
+                                    )
+                                  )}
+                                </div>
+
+                                {act.uncertainReason && (
+                                  <p className="text-[10px] font-extrabold text-[#C2410C] dark:text-[#FDBA74]">
+                                    Needs confirmation: {act.uncertainReason}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {!msg.actionsCommitted && onConfirmProposedActions && (
+                          <div className="flex items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              data-testid={`chat-confirm-actions-${msg.id}`}
+                              onClick={() => {
+                                primeDotAudioPlayer();
+                                playUiSound('primary');
+                                onConfirmProposedActions(msg.id);
+                              }}
+                              className="chunky-btn chunky-btn-primary flex-1 min-h-[40px] px-3 text-xs font-black inline-flex items-center justify-center gap-1"
+                            >
+                              <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+                              <span>
+                                Confirm &amp; Save ({msg.proposedActions.length})
+                              </span>
+                            </button>
+                            {onDismissProposedActions && (
+                              <button
+                                type="button"
+                                data-testid={`chat-dismiss-actions-${msg.id}`}
+                                onClick={() => {
+                                  playUiSound('tap');
+                                  onDismissProposedActions(msg.id);
+                                }}
+                                className="chunky-btn chunky-btn-soft min-h-[40px] px-3 text-xs font-black"
+                              >
+                                Dismiss
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

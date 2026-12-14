@@ -162,6 +162,16 @@ export type DotVoiceGender = 'female' | 'male';
 export type DotTone = 'gentle' | 'focused' | 'direct';
 export type CaptureIntent = 'capture' | 'chat';
 
+export type ClassificationKind =
+  | 'task'
+  | 'scheduled_activity'
+  | 'reminder'
+  | 'routine'
+  | 'project'
+  | 'idea'
+  | 'personal_note'
+  | 'important_info';
+
 export interface DotChatMessage {
   id: string;
   ownerId: string;
@@ -170,6 +180,8 @@ export interface DotChatMessage {
   imageSummary?: string;
   localImageDataUrl?: string; // Stored only locally for UI thumbnail preview; never uploaded to Firestore
   actionSummary?: string;
+  proposedActions?: DotCandidateItem[]; // Local interactive draft proposals in Ask Dot before confirming
+  actionsCommitted?: boolean;
   isError?: boolean; // Transient local UI retry indicator; never synced to Firestore
   retryText?: string; // Transient prompt to resend if user taps retry
   pendingSync?: boolean;
@@ -234,10 +246,13 @@ export type DotDestination = 'today' | 'week' | 'month' | 'routines' | 'brain_du
 export interface DotCandidateItem {
   tempId: string;
   destination: DotDestination;
+  classification?: ClassificationKind;
   brainDumpCategory?: BrainDumpCategory;
   title: string;
   todayMode?: TodayMode;
   repeatFrequencyMinutes?: number;
+  routineTimeOfDay?: string; // HH:MM for destination === 'routines'
+  routineIntervalMinutes?: number;
   itemType: ItemType;
   targetCount?: number;
   recurrence: RecurrenceCycle;
@@ -246,6 +261,7 @@ export interface DotCandidateItem {
   reminderMode: ReminderMode;
   dueAtMs: number;
   dueAtIso: string;
+  hasExplicitDateTime?: boolean;
   triggerAtMs?: number;
   deadlineAtMs?: number;
   triggerMode?: TriggerMode;
@@ -280,6 +296,7 @@ export interface DotDraftState {
   yesNoClarification?: DotClarificationPrompt;
   items: DotCandidateItem[];
   source: 'gemini' | 'rule';
+  targetContext?: 'home' | 'brain_dump';
 }
 
 export interface NextReminderPreviewItem {

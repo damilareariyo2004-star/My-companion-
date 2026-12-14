@@ -1,6 +1,7 @@
 import type {
   BrainDumpCategory,
   CaptureIntent,
+  ClassificationKind,
   DotCandidateItem,
   DotClarificationPrompt,
   DotDestination,
@@ -789,10 +790,11 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
   };
 }
 
-function inferBrainDumpCategory(lower: string): BrainDumpCategory | null {
+export function inferBrainDumpCategory(text: string): BrainDumpCategory | null {
+  const lower = text.toLowerCase();
   if (/\b(top\s+priority|main\s+focus|number\s+one|#1\s+focus)\b/i.test(lower)) return 'top_priority';
-  if (/\b(learn|research|study|read\s+about|course|tutorial|look\s+into)\b/i.test(lower)) return 'learn';
-  if (/\b(create|build|design|write|paint|craft|record|project)\b/i.test(lower)) return 'create';
+  if (/\b(learn|research|study|read\s+about|course|tutorial|look\s+into|remember\s+that|important\s+info|gate\s+code|wifi|password|policy|reference)\b/i.test(lower)) return 'learn';
+  if (/\b(create|build|design|write|paint|craft|record|project|idea|brainstorm|concept|prototype)\b/i.test(lower)) return 'create';
   if (
     /\b(self\s*care|rest|massage|nap|walk\s+in\s+the\s+park|treat\s+myself|journal|relax|for\s+myself|pamper)\b/i.test(
       lower
@@ -825,6 +827,55 @@ function hasExplicitRoutineCue(lower: string): boolean {
   return /\b(routine|habit|every\s+day|daily\s+routine)\b/i.test(lower);
 }
 
+export function inferClassificationKind(params: {
+  text: string;
+  destination: DotDestination;
+  todayMode?: TodayMode;
+  itemType?: ItemType;
+  brainDumpCategory?: BrainDumpCategory;
+}): ClassificationKind {
+  const lower = params.text.toLowerCase();
+  if (params.destination === 'routines' || hasExplicitRoutineCue(lower)) return 'routine';
+  if (/\b(project|presentation|capstone|thesis|campaign|portfolio|launch)\b/i.test(lower)) {
+    return 'project';
+  }
+  if (/\b(idea|brainstorm|concept|maybe\s+try|what\s+if)\b/i.test(lower)) {
+    return 'idea';
+  }
+  if (
+    /\b(important|remember\s+that|gate\s+code|wifi|password|pin|account\s+number|passport|license|id\s+number|confirmation\s+(?:code|number)|insurance|serial|address|policy|reference)\b/i.test(
+      lower
+    )
+  ) {
+    return 'important_info';
+  }
+  if (params.destination === 'today' && params.todayMode === 'before_time') {
+    if (
+      /\b(meeting|appointment|flight|dinner|lunch|session|interview|class|dentist|doctor|visit|event|wedding)\b/i.test(
+        lower
+      )
+    ) {
+      return 'scheduled_activity';
+    }
+    return /\bremind\b/i.test(lower) ? 'reminder' : 'reminder';
+  }
+  if (params.destination === 'brain_dump') {
+    if (params.brainDumpCategory === 'schedule') return 'scheduled_activity';
+    if (params.brainDumpCategory === 'learn') return 'important_info';
+    if (params.brainDumpCategory === 'create') return 'idea';
+    if (params.brainDumpCategory === 'self_care' || params.brainDumpCategory === 'unsorted') {
+      return /\b(note|journal|feeling|thought|gratitude|remember)\b/i.test(lower)
+        ? 'personal_note'
+        : params.brainDumpCategory === 'unsorted'
+        ? 'personal_note'
+        : 'task';
+    }
+    return 'task';
+  }
+  if (/\bremind\b/i.test(lower) || params.itemType === 'plan_ahead') return 'reminder';
+  return 'task';
+}
+
 /**
  * Offline fallback for Dot voice ramble interpreter.
  * Cleans filler & self-corrections first, splits multi-thought notes on sentence/clause boundaries,
@@ -839,7 +890,7 @@ export function splitRambleOffline(
   if (!cleaned) return [];
 
   const clauses = cleaned
-    .split(/\s*(?:[\n;]+|[.!?]+\s+|\band\s+also\b|\balso\s+i\s+need\b|\bthen\s+i\s+(?:also\s+)?need\b|\bplus\b|,\s*(?:and\s+)?(?:also|then|remember\s+to|i\s+need\s+to|don'?t\s+forget\s+to))\s*/i)
+    .split(/\s*(?:[\n;]+|[.!?]+\s+|\band\s+also\b|\band\s+remember\b|\balso\s+i\s+need\b|\bthen\s+i\s+(?:also\s+)?need\b|\bplus\b|,\s*(?:and\s+)?(?:also|then|remember\s+to|i\s+need\s+to|don'?t\s+forget\s+to))\s*/i)
     .map((c) => c.trim())
     .filter((c) => c.length >= 2);
 
@@ -934,13 +985,38 @@ export function splitRambleOffline(
         ? capitalizeSentence(piece)
         : undefined;
 
+    const hasExplicitDateTime = Boolean(
+      todayMode === 'before_time' ||
+        itemType === 'plan_ahead' ||
+        (parsed.matchedPhrase && parsed.confidence === 'high')
+    );
+    const classification = inferClassificationKind({
+      text: piece,
+      destination,
+      todayMode,
+      itemType,
+      brainDumpCategory,
+    });
+    const dt = new Date(parsed.dueAtMs);
+    const routineTimeOfDay =
+      destination === 'routines'
+        ? hasExplicitDateTime
+          ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+          : '08:00'
+        : undefined;
+    const routineIntervalMinutes =
+      destination === 'routines' ? parsed.repeatFrequencyMinutes ?? 15 : undefined;
+
     return {
       tempId: `dot_${nowMs}_${idx}`,
       destination,
+      classification,
       brainDumpCategory,
       title: conciseNatural || parsed.title || capitalizeSentence(piece),
       todayMode,
       repeatFrequencyMinutes,
+      routineTimeOfDay,
+      routineIntervalMinutes,
       itemType,
       targetCount: parsed.targetCount,
       recurrence: parsed.recurrence ?? 'none',
@@ -949,6 +1025,7 @@ export function splitRambleOffline(
       reminderMode: parsed.reminderMode ?? 'once',
       dueAtMs: parsed.dueAtMs,
       dueAtIso: parsed.dueAtIso,
+      hasExplicitDateTime,
       triggerAtMs: parsed.triggerAtMs,
       deadlineAtMs: parsed.deadlineAtMs,
       triggerMode: parsed.triggerMode,

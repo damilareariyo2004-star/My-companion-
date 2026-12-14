@@ -11,50 +11,49 @@ import {
   Flame,
   HeartHandshake,
   HelpCircle,
+  ImagePlus,
   Lightbulb,
+  Loader2,
   Mic,
-  MicOff,
   PhoneCall,
   Plus,
+  Shield,
   Sparkles,
   Star,
   Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { BrainDumpCategory, BrainDumpItem } from '../types/companion';
+import type {
+  BrainDumpCategory,
+  BrainDumpItem,
+  DotCandidateItem,
+  DotDraftState,
+} from '../types/companion';
 import { BRAIN_DUMP_CARDS, formatClockTime, isItemSnoozedInFuture } from '../utils/routineEngine';
-import { playSound } from '../services/soundEngine';
-
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  0: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  results: ArrayLike<SpeechRecognitionResultLike>;
-}
-
-interface SpeechRecognitionLike {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
+import { useContinuousRecorder } from '../hooks/useContinuousRecorder';
+import { primeDotAudioPlayer } from '../services/dotVoice';
+import { DotConfirmCard } from './DotConfirmCard';
+import { playSound, playUiSound } from '../services/soundEngine';
 
 interface BrainDumpViewProps {
   weekKey: string;
   items: BrainDumpItem[];
   nowTick: number;
+  dotDraft?: DotDraftState | null;
+  isSmartCapturing?: boolean;
   onOpenWeek?: () => void;
   onAddItem: (title: string, category: BrainDumpCategory) => void;
+  onSmartCapture?: (rawText: string) => Promise<void>;
+  onUpdateDotCleanedTranscript?: (nextText: string) => void;
+  onApplyDotClarificationOption?: (option: string) => void;
+  onToggleDotDraftSelect?: (tempId: string) => void;
+  onUpdateDotDraftItem?: (tempId: string, patch: Partial<DotCandidateItem>) => void;
+  onRemoveDotDraftItem?: (tempId: string) => void;
+  onAddDotDraftItem?: () => void;
+  onSaveDotDrafts?: () => void;
+  onDiscardDotDrafts?: () => void;
   onToggleDone: (id: string) => void;
   onTogglePriority: (id: string) => void;
   onSnoozeItem: (item: BrainDumpItem) => void;
@@ -131,8 +130,19 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
   weekKey,
   items,
   nowTick,
+  dotDraft,
+  isSmartCapturing = false,
   onOpenWeek,
   onAddItem,
+  onSmartCapture,
+  onUpdateDotCleanedTranscript,
+  onApplyDotClarificationOption,
+  onToggleDotDraftSelect,
+  onUpdateDotDraftItem,
+  onRemoveDotDraftItem,
+  onAddDotDraftItem,
+  onSaveDotDrafts,
+  onDiscardDotDrafts,
   onToggleDone,
   onTogglePriority,
   onSnoozeItem,
@@ -145,13 +155,29 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
 }) => {
   const [quickCaptureText, setQuickCaptureText] = useState('');
   const [captureCategory, setCaptureCategory] = useState<BrainDumpCategory>('unsorted');
-  const [isListening, setIsListening] = useState(false);
   const [schedulingItemId, setSchedulingItemId] = useState<string | null>(null);
   const [scheduleDatetime, setScheduleDatetime] = useState(defaultScheduleDatetimeLocal);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const captureInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  const recorder = useContinuousRecorder({
+    onTranscriptReady: (transcript) => {
+      const clean = transcript.trim();
+      if (!clean) return;
+      if (captureCategory === 'unsorted' && onSmartCapture) {
+        void onSmartCapture(clean);
+      } else {
+        onAddItem(clean.slice(0, 200), captureCategory);
+      }
+    },
+    onEmptyTranscript: () => {
+      playUiSound('error');
+    },
+  });
+  const isListening = recorder.status === 'recording';
+  const isTranscribing = recorder.status === 'transcribing';
 
   const weekItems = useMemo(() => items.filter((i) => i.weekKey === weekKey), [items, weekKey]);
   const unsortedItems = useMemo(
@@ -160,47 +186,16 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
   );
 
   const handleVoiceToggle = () => {
-    if (isListening && recognitionRef.current) {
-      playSound('micStop');
-      recognitionRef.current.stop();
-      setIsListening(false);
+    if (isListening) {
+      primeDotAudioPlayer();
+      playUiSound('micStop');
+      void recorder.finishRecording();
       return;
     }
-
-    const SpeechCtor =
-      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
-
-    if (!SpeechCtor) {
-      playSound('error');
-      return;
-    }
-
-    try {
-      const rec = new SpeechCtor();
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.lang = navigator.language || 'en-US';
-      rec.onresult = (event) => {
-        let combined = '';
-        for (let i = 0; i < event.results.length; i++) {
-          combined += event.results[i][0].transcript;
-        }
-        setQuickCaptureText(combined.trimStart());
-      };
-      rec.onerror = () => {
-        playSound('error');
-        setIsListening(false);
-      };
-      rec.onend = () => setIsListening(false);
-      recognitionRef.current = rec;
-      rec.start();
-      playSound('micStart');
-      setIsListening(true);
-    } catch {
-      playSound('error');
-      setIsListening(false);
-    }
+    if (isTranscribing) return;
+    primeDotAudioPlayer();
+    playUiSound('micStart');
+    void recorder.startRecording();
   };
 
   const handleQuickAdd = (e: React.FormEvent) => {
@@ -210,9 +205,32 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
       playSound('error');
       return;
     }
-    onAddItem(trimmed, captureCategory);
+    onAddItem(trimmed.slice(0, 200), captureCategory);
     setQuickCaptureText('');
     setCaptureCategory('unsorted');
+  };
+
+  const handleSmartOrganize = async () => {
+    const trimmed = quickCaptureText.trim();
+    if (!trimmed || !onSmartCapture) {
+      playSound('error');
+      return;
+    }
+    primeDotAudioPlayer();
+    playUiSound('primary');
+    setQuickCaptureText('');
+    await onSmartCapture(trimmed);
+  };
+
+  const handleImageSelected = async (file: File | undefined) => {
+    if (!file || !onUploadImage) return;
+    setUploadError(null);
+    try {
+      await onUploadImage(file, 'brain_dump');
+    } catch (err: unknown) {
+      playSound('error');
+      setUploadError(err instanceof Error ? err.message : 'Could not read that photo.');
+    }
   };
 
   const handleFocusCaptureForCategory = (cat: BrainDumpCategory) => {
@@ -439,13 +457,13 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
-            Weekly Planner
+            Smart Capture &amp; Weekly Planner
           </p>
           <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-slate-100">
             Brain Dump
           </h1>
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-            Capture fast, star priorities, and swipe right to complete or left to snooze.
+            Type, speak, or snap a note — Dot extracts multiple items so you can review and save where they belong.
           </p>
           {onOpenWeek && (
             <button
@@ -489,12 +507,12 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
           </p>
           <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-[11px] font-black">
             {captureCategory === 'unsorted'
-              ? 'Default: Unsorted'
+              ? 'Auto-sort ready'
               : `Into: ${BRAIN_DUMP_CARDS.find((c) => c.id === captureCategory)?.shortLabel}`}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
           <input
             ref={captureInputRef}
             type="text"
@@ -502,74 +520,189 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             onChange={(e) => setQuickCaptureText(e.target.value)}
             placeholder={
               captureCategory === 'unsorted'
-                ? 'Speak or type anything on your mind...'
+                ? 'Type anything — tasks, ideas, dates, routines, or notes...'
                 : BRAIN_DUMP_CARDS.find((c) => c.id === captureCategory)?.placeholder ??
-                  'Speak or type anything on your mind...'
+                  'Type or speak anything on your mind...'
             }
-            maxLength={200}
+            maxLength={1000}
             aria-label="Quick capture for Brain Dump"
-            className="companion-input flex-1 min-w-0 min-h-[46px] px-3.5 py-2 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
+            className="companion-input flex-1 min-w-[180px] min-h-[46px] px-3.5 py-2 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
           />
-          <button
-            type="button"
-            onClick={handleVoiceToggle}
-            aria-label={isListening ? 'Stop voice capture' : 'Speak a brain dump note'}
-            className={`chunky-btn min-w-[44px] px-3 flex items-center justify-center shrink-0 ${
-              isListening ? 'chunky-btn-orange' : 'chunky-btn-soft'
-            }`}
-          >
-            {isListening ? (
-              <MicOff className="w-4 h-4" strokeWidth={2.2} />
-            ) : (
-              <Mic className="w-4 h-4" strokeWidth={2.2} />
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleVoiceToggle}
+              disabled={isTranscribing}
+              data-testid="brain-dump-mic-btn"
+              aria-label={isListening ? 'Finish voice capture' : 'Record a voice brain dump'}
+              className={`chunky-btn min-w-[44px] px-3 flex items-center justify-center shrink-0 ${
+                isListening ? 'chunky-btn-orange' : 'chunky-btn-soft'
+              }`}
+            >
+              {isListening ? (
+                <Check className="w-4 h-4 stroke-[3]" />
+              ) : (
+                <Mic className="w-4 h-4" strokeWidth={2.2} />
+              )}
+            </button>
+
+            {onUploadImage && (
+              <>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleImageSelected(file);
+                  }}
+                  className="hidden"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleImageSelected(file);
+                  }}
+                  className="hidden"
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  data-testid="brain-dump-camera-btn"
+                  onClick={() => {
+                    playSound('pop');
+                    setUploadError(null);
+                    cameraInputRef.current?.click();
+                  }}
+                  aria-label="Take a photo with camera"
+                  className="chunky-btn chunky-btn-soft min-w-[44px] px-3 flex items-center justify-center shrink-0"
+                >
+                  <Camera className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="brain-dump-upload-photo-btn"
+                  onClick={() => {
+                    playSound('pop');
+                    setUploadError(null);
+                    imageInputRef.current?.click();
+                  }}
+                  aria-label="Upload photo of handwritten notes"
+                  className="chunky-btn chunky-btn-soft min-w-[44px] px-3 flex items-center justify-center shrink-0"
+                >
+                  <ImagePlus className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              </>
             )}
-          </button>
-          {onUploadImage && (
-            <>
-              <input
-                ref={imageInputRef}
-                type="file"
-                accept="image/*"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  setUploadError(null);
-                  try {
-                    await onUploadImage(file, 'brain_dump');
-                  } catch (err: unknown) {
-                    playSound('error');
-                    setUploadError(
-                      err instanceof Error ? err.message : 'Could not read that photo.'
-                    );
-                  }
-                }}
-                className="hidden"
-                aria-hidden="true"
-              />
+
+            {onSmartCapture && captureCategory === 'unsorted' && (
               <button
                 type="button"
-                data-testid="brain-dump-upload-photo-btn"
-                onClick={() => {
-                  playSound('pop');
-                  setUploadError(null);
-                  imageInputRef.current?.click();
-                }}
-                aria-label="Upload photo of handwritten notes"
-                className="chunky-btn chunky-btn-soft min-w-[44px] px-3 flex items-center justify-center shrink-0"
+                disabled={!quickCaptureText.trim() || isSmartCapturing}
+                data-testid="brain-dump-smart-sort-btn"
+                onClick={() => void handleSmartOrganize()}
+                className="chunky-btn chunky-btn-primary px-3.5 text-xs font-black inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
               >
-                <Camera className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
+                <Sparkles className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
+                <span>{isSmartCapturing ? 'Sorting...' : 'Sort with Dot'}</span>
               </button>
-            </>
-          )}
-          <button
-            type="submit"
-            disabled={!quickCaptureText.trim()}
-            className="chunky-btn chunky-btn-primary px-4 text-xs font-black shrink-0"
-          >
-            Add
-          </button>
+            )}
+
+            <button
+              type="submit"
+              disabled={!quickCaptureText.trim()}
+              className={`chunky-btn px-3.5 text-xs font-black shrink-0 ${
+                captureCategory !== 'unsorted' || !onSmartCapture
+                  ? 'chunky-btn-primary'
+                  : 'chunky-btn-soft'
+              }`}
+            >
+              Add
+            </button>
+          </div>
         </div>
+
+        {/* Continuous Voice Recording Status inside Brain Dump */}
+        {isListening && (
+          <div
+            data-testid="brain-dump-recording-bar"
+            className="rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#93C5FD] dark:border-[#3B82F6]/45 p-3 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#C2410C] animate-pulse" />
+                <span className="text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
+                  Listening continuously...
+                </span>
+                <span className="text-xs font-black text-[#C2410C] dark:text-[#FDBA74] tabular-nums">
+                  {recorder.elapsedFormatted}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#1D4ED8] dark:text-[#93C5FD]">
+                {recorder.wakeLockActive && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-[#131D33] px-2 py-0.5">
+                    <Shield className="w-3 h-3" aria-hidden="true" />
+                    Awake
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    playUiSound('delete');
+                    recorder.cancelRecording();
+                  }}
+                  className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] text-xs font-black text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Cancel</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="brain-dump-mic-done-btn"
+                  onClick={() => {
+                    primeDotAudioPlayer();
+                    playUiSound('micStop');
+                    void recorder.finishRecording();
+                  }}
+                  className="min-h-[36px] px-3 rounded-xl bg-[#15803D] text-white text-xs font-black inline-flex items-center gap-1"
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+                  <span>Done</span>
+                </button>
+              </div>
+            </div>
+            {recorder.liveTranscript && (
+              <p className="rounded-xl bg-white dark:bg-[#131D33] px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                “{recorder.liveTranscript}”
+              </p>
+            )}
+          </div>
+        )}
+
+        {(isTranscribing || isSmartCapturing) && !isListening && (
+          <div className="rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-[#DCE6F8] dark:border-[#2A3E66] px-3.5 py-2.5 flex items-center gap-2 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            <span>
+              {isTranscribing
+                ? 'Transcribing your voice note...'
+                : 'Dot is reading and classifying your items...'}
+            </span>
+          </div>
+        )}
+
+        {recorder.recorderError && (
+          <p role="status" className="text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74]">
+            {recorder.recorderError}
+          </p>
+        )}
 
         {uploadError && (
           <p role="status" className="text-xs font-extrabold text-[#C2410C] dark:text-[#FDBA74]">
@@ -623,6 +756,29 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
           })}
         </div>
       </form>
+
+      {/* Review Before Saving (when triggered from Brain Dump text/voice/photo) */}
+      {dotDraft &&
+        dotDraft.targetContext === 'brain_dump' &&
+        dotDraft.items.length > 0 &&
+        onUpdateDotCleanedTranscript &&
+        onToggleDotDraftSelect &&
+        onUpdateDotDraftItem &&
+        onSaveDotDrafts &&
+        onDiscardDotDrafts && (
+          <DotConfirmCard
+            draft={dotDraft}
+            isBusy={isSmartCapturing}
+            onUpdateCleanedTranscript={onUpdateDotCleanedTranscript}
+            onApplyClarificationOption={onApplyDotClarificationOption}
+            onToggleSelect={onToggleDotDraftSelect}
+            onUpdateItem={onUpdateDotDraftItem}
+            onRemoveItem={onRemoveDotDraftItem}
+            onAddItem={onAddDotDraftItem}
+            onSaveSelected={onSaveDotDrafts}
+            onDiscard={onDiscardDotDrafts}
+          />
+        )}
 
       {/* Unsorted Inbox with Swipe + Move Chips */}
       {unsortedItems.length > 0 && (
