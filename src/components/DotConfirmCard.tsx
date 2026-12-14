@@ -31,6 +31,7 @@ const DESTINATION_LABELS: Record<DotDestination, string> = {
   today: 'Today',
   week: 'This week',
   month: 'This month',
+  routines: 'Routines',
   brain_dump: 'Brain Dump',
 };
 
