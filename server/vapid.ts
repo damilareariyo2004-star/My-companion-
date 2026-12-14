@@ -1,4 +1,8 @@
-import * as webpush from 'web-push';
+import * as webpushModule from 'web-push';
+
+// Works whether Node exposes web-push's functions directly or only on the default export.
+const webpush = ((webpushModule as unknown as { default?: typeof webpushModule }).default ??
+  webpushModule) as typeof webpushModule;
 
 export interface VapidStatus {
   configured: boolean;

@@ -9,14 +9,14 @@ import {
   getVapidStatus,
   sendWebPushNotification,
   type WebPushSendResult,
-} from './vapid';
+} from './vapid.js';
 import {
   createDefaultOwnerState,
   PushScheduleStore,
   type ScheduledReminderPayload,
   type ScheduledRoutinePayload,
-} from './pushStore';
-import { PushDispatcher, type PushSenderFn } from './pushDispatcher';
+} from './pushStore.js';
+import { PushDispatcher, type PushSenderFn } from './pushDispatcher.js';
 
 dotenv.config();
 
@@ -406,6 +406,24 @@ export function createApp(options?: CreateAppOptions) {
   });
   app.use(express.json({ limit: '12mb' }));
 
+  // Express 4 does not catch async errors; report storage problems instead of hanging.
+  const safe =
+    (handler: (req: Request, res: Response) => Promise<void>) => async (req: Request, res: Response) => {
+      try {
+        await handler(req, res);
+      } catch (err: unknown) {
+        console.error('Push request failed', err instanceof Error ? err.message : err);
+        res.status(503).json({ ok: false, code: 'STORAGE_ERROR', error: 'Reminder storage is unavailable. Try again shortly.' });
+      }
+    };
+
+  // /tmp on Vercel is wiped between runs, so never pretend a schedule was saved there.
+  const storageReady = (res: Response): boolean => {
+    if (store.getStorageInfo().storageMode !== 'ephemeral_tmp') return true;
+    res.status(503).json({ ok: false, code: 'STORAGE_NOT_CONFIGURED', error: 'Reminder storage is not configured on the server.' });
+    return false;
+  };
+
   app.get('/api/health', (_req: Request, res: Response) => {
     const vapid = getVapidStatus();
     const storage = store.getStorageInfo();
@@ -414,6 +432,7 @@ export function createApp(options?: CreateAppOptions) {
       vapidConfigured: vapid.configured,
       storageMode: storage.storageMode,
       persistentCloudStore: storage.persistentCloudStore,
+      schedulerSecretConfigured: Boolean((process.env.CRON_SECRET || '').trim()),
     });
   });
 
@@ -451,7 +470,7 @@ export function createApp(options?: CreateAppOptions) {
   app.get('/api/push/public-key', handlePublicKey);
   app.get('/api/push/vapid-public-key', handlePublicKey);
 
-  app.get('/api/push/status', async (req: Request, res: Response) => {
+  app.get('/api/push/status', safe(async (req: Request, res: Response) => {
     const vapid = getVapidStatus();
     const storage = store.getStorageInfo();
     const ownerKey = await resolveOwnerKey(req, firebaseProjectId);
@@ -477,9 +496,10 @@ export function createApp(options?: CreateAppOptions) {
         ? 'Previous push subscription expired — tap Turn on phone reminders to re-register.'
         : 'Turn on phone reminders to register this device for background push.',
     });
-  });
+  }));
 
-  app.post('/api/push/subscribe', async (req: Request, res: Response) => {
+  app.post('/api/push/subscribe', safe(async (req: Request, res: Response) => {
+    if (!storageReady(res)) return;
     const ownerKey = await resolveOwnerKey(req, firebaseProjectId);
     if (!ownerKey) {
       res.status(400).json({ error: 'Valid deviceId or Firebase auth token required.' });
@@ -521,6 +541,12 @@ export function createApp(options?: CreateAppOptions) {
     }
 
     await store.saveOwner(existing);
+    // One phone must not be registered twice (e.g. before and after signing in), or it gets every alert twice.
+    for (const other of await store.listOwners()) {
+      if (other.ownerKey !== ownerKey && other.subscription?.endpoint === subscription.endpoint) {
+        await store.removeSubscription(other.ownerKey);
+      }
+    }
     const vapid = getVapidStatus();
     const storage = store.getStorageInfo();
     res.json({
@@ -529,9 +555,9 @@ export function createApp(options?: CreateAppOptions) {
       storageMode: storage.storageMode,
       persistentCloudStore: storage.persistentCloudStore,
     });
-  });
+  }));
 
-  app.post('/api/push/unsubscribe', async (req: Request, res: Response) => {
+  app.post('/api/push/unsubscribe', safe(async (req: Request, res: Response) => {
     const ownerKey = await resolveOwnerKey(req, firebaseProjectId);
     if (!ownerKey) {
       res.status(400).json({ error: 'Valid deviceId or Firebase auth token required.' });
@@ -539,9 +565,10 @@ export function createApp(options?: CreateAppOptions) {
     }
     await store.removeSubscription(ownerKey);
     res.json({ ok: true });
-  });
+  }));
 
-  app.post('/api/push/sync-schedule', async (req: Request, res: Response) => {
+  app.post('/api/push/sync-schedule', safe(async (req: Request, res: Response) => {
+    if (!storageReady(res)) return;
     const ownerKey = await resolveOwnerKey(req, firebaseProjectId);
     if (!ownerKey) {
       res.status(400).json({ error: 'Valid deviceId or Firebase auth token required.' });
@@ -597,6 +624,7 @@ export function createApp(options?: CreateAppOptions) {
     existing.monthGoalsTotal = monthGoalsTotal;
     existing.reminders = reminders;
     existing.routines = routines;
+    existing.scheduleSyncedAtMs = Date.now();
 
     await store.saveOwner(existing);
 
@@ -605,9 +633,9 @@ export function createApp(options?: CreateAppOptions) {
       scheduledReminders: reminders.length,
       scheduledRoutines: routines.length,
     });
-  });
+  }));
 
-  app.post('/api/push/test', async (req: Request, res: Response) => {
+  app.post('/api/push/test', safe(async (req: Request, res: Response) => {
     const ownerKey = await resolveOwnerKey(req, firebaseProjectId);
     if (!ownerKey) {
       res.status(400).json({ error: 'Valid deviceId or Firebase auth token required.' });
@@ -692,24 +720,31 @@ export function createApp(options?: CreateAppOptions) {
       sentCount: 1,
       message: 'Test background push sent! Check your notifications.',
     });
-  });
+  }));
 
-  const handleCronDispatch = async (req: Request, res: Response) => {
+  // Called every minute by an outside scheduler. Without a secret it stays closed.
+  // Replaying a request is harmless: each notification can only be claimed once.
+  const handleCronDispatch = safe(async (req: Request, res: Response) => {
     const cronSecret = (process.env.CRON_SECRET || '').trim();
-    if (cronSecret) {
-      const authHeader = (req.headers.authorization || '').trim();
-      if (authHeader !== `Bearer ${cronSecret}`) {
-        res.status(401).json({ ok: false, error: 'Unauthorized cron request.' });
-        return;
-      }
+    if (!cronSecret) {
+      res.status(503).json({ ok: false, error: 'CRON_SECRET is not configured on the server.' });
+      return;
     }
+    const expected = Buffer.from(`Bearer ${cronSecret}`);
+    const given = Buffer.from((req.headers.authorization || '').trim());
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
+      res.status(401).json({ ok: false, error: 'Unauthorized cron request.' });
+      return;
+    }
+    if (!storageReady(res)) return;
 
+    res.setHeader('Cache-Control', 'no-store');
     const summary = await dispatcher.dispatchDueNotifications();
     res.json({
       ok: !summary.skippedUnconfigured,
       ...summary,
     });
-  };
+  });
 
   app.get('/api/cron/dispatch-reminders', handleCronDispatch);
   app.post('/api/cron/dispatch-reminders', handleCronDispatch);

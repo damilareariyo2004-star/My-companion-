@@ -1,6 +1,6 @@
 import type * as webpush from 'web-push';
-import { ensureVapidConfigured, sendWebPushNotification, type WebPushSendResult } from './vapid';
-import type { ClientScheduleState, PushScheduleStore } from './pushStore';
+import { ensureVapidConfigured, sendWebPushNotification, type WebPushSendResult } from './vapid.js';
+import type { ClientScheduleState, PushScheduleStore } from './pushStore.js';
 
 export interface LocalWallClockParts {
   year: number;
@@ -159,6 +159,16 @@ export function resolveLocalTimeTodayUtcMs(
 }
 
 const MAX_RETRY_ATTEMPTS = 3;
+// How late the outside scheduler may arrive and still deliver a reminder.
+export const DELIVERY_GRACE_MS = 15 * 60_000;
+const SENT_LOCK_MS = 8 * 86_400_000;
+
+/** True from the target HH:MM until the grace period ends (same local day). */
+function isDue(local: LocalWallClockParts, target: string): boolean {
+  const [h, m] = target.split(':').map((n) => parseInt(n, 10));
+  const lateMin = local.hour * 60 + local.minute - (h * 60 + m);
+  return lateMin >= 0 && lateMin * 60_000 < DELIVERY_GRACE_MS;
+}
 
 export class PushDispatcher {
   private readonly store: PushScheduleStore;
@@ -208,7 +218,12 @@ export class PushDispatcher {
       for (const state of owners) {
         if (!state.subscription || state.notificationPermissionGranted === false) continue;
         summary.evaluatedOwners += 1;
-        await this.evaluateOwner(state, nowMs, summary);
+        try {
+          await this.evaluateOwner(state, nowMs, summary);
+        } catch (err: unknown) {
+          summary.failures += 1;
+          console.error('Reminder check failed for one device', err instanceof Error ? err.message : err);
+        }
       }
       return summary;
     } finally {
@@ -232,6 +247,19 @@ export class PushDispatcher {
     let stateDirty = false;
     let subscriptionStale = false;
 
+    // "Done today" and snoozes sent on an earlier day must not silence today's routines.
+    if (state.scheduleSyncedAtMs) {
+      const synced = getLocalWallClockParts(state.scheduleSyncedAtMs, state.ianaTimeZone, state.timezoneOffsetMinutes);
+      if (synced.dateKey !== local.dateKey) {
+        state.routines = state.routines.map((r) => ({
+          ...r,
+          doneToday: false,
+          snoozedUntilMs: undefined,
+          lastSnoozedAtMs: undefined,
+        }));
+      }
+    }
+
     const tryDispatchKey = async (key: string, payload: Record<string, unknown>): Promise<void> => {
       if (subscriptionStale || !state.subscription) return;
       const existing = state.deliveryLedger[key];
@@ -246,6 +274,10 @@ export class PushDispatcher {
         return;
       }
 
+      if (!(await this.store.claimDelivery(state.ownerKey, key, nowMs))) {
+        summary.skippedDuplicates += 1;
+        return;
+      }
       const result = await this.sender(state.subscription, payload);
       stateDirty = true;
 
@@ -256,6 +288,7 @@ export class PushDispatcher {
           lastAttemptAtMs: nowMs,
         };
         summary.sent += 1;
+        await this.store.settleDelivery(state.ownerKey, key, nowMs + SENT_LOCK_MS, nowMs);
         return;
       }
 
@@ -274,6 +307,7 @@ export class PushDispatcher {
         lastErrorCode: result.code || 'PUSH_SEND_FAILED',
       };
       summary.failures += 1;
+      await this.store.settleDelivery(state.ownerKey, key, nowMs + attempts * 30_000, nowMs);
     };
 
     // 1. Timed, Overdue, Plan-Ahead & Reminder-Mode Alerts
@@ -301,7 +335,7 @@ export class PushDispatcher {
         if (
           daysUntilDue >= 0 &&
           daysUntilDue <= leadDays &&
-          (local.hhmm === '08:30' || local.hhmm === '19:00' || daysUntilDue === 0)
+          (isDue(local, '08:30') || isDue(local, '19:00') || daysUntilDue === 0)
         ) {
           const paKey = `planahead:${rem.id}:${local.dateKey}:${localHH}`;
           const title =
@@ -431,7 +465,7 @@ export class PushDispatcher {
           });
         } else if (mode === 'daily_until_done') {
           const key = `rem:${rem.id}:${effectiveDue}:day:${local.dateKey}`;
-          if (nowMs - effectiveDue < 90_000 || local.hhmm === '09:00') {
+          if (nowMs - effectiveDue < DELIVERY_GRACE_MS || isDue(local, '09:00')) {
             await tryDispatchKey(key, {
               kind: 'reminder',
               id: rem.id,
@@ -488,7 +522,7 @@ export class PushDispatcher {
           : scheduledUtcMs;
 
       const elapsedSteps = Math.floor((nowMs - baseMs) / intervalMs);
-      if (elapsedSteps >= 0 && nowMs - (baseMs + elapsedSteps * intervalMs) < 90_000) {
+      if (elapsedSteps >= 0 && nowMs - (baseMs + elapsedSteps * intervalMs) < Math.min(intervalMs, DELIVERY_GRACE_MS)) {
         const key = `rt:${routine.id}:${local.dateKey}:step:${elapsedSteps}:${baseMs}`;
         const snoozeMins = routine.defaultSnoozeMinutes ?? routine.repeatIntervalMinutes;
         await tryDispatchKey(key, {
@@ -506,7 +540,7 @@ export class PushDispatcher {
     }
 
     // 3. Morning Briefing
-    if (!subscriptionStale && state.morningBriefingEnabled !== false && local.hhmm === state.morningBriefingTime) {
+    if (!subscriptionStale && state.morningBriefingEnabled !== false && isDue(local, state.morningBriefingTime)) {
       const briefingKey = `briefing:${local.dateKey}:${state.morningBriefingTime}`;
       const vitalTasks = state.reminders.filter((r) => r.status === 'pending').slice(0, 4);
       const activeRoutines = state.routines.filter((r) => r.active && !r.doneToday).slice(0, 4);
@@ -545,12 +579,13 @@ export class PushDispatcher {
           ? `Month goals ${monthDone}/${monthTotal}, ${monthDaysLeft} ${monthDaysLeft === 1 ? 'day' : 'days'} left.`
           : `${openMonthCount} month ${openMonthCount === 1 ? 'item' : 'items'} open, ${monthDaysLeft} ${monthDaysLeft === 1 ? 'day' : 'days'} left.`;
 
-      if (openTodayCount > 0 && (local.hhmm === '08:00' || local.hhmm === '14:00' || local.hhmm === '19:00')) {
-        const nudgeKey = `planner:today_nudge:${local.dateKey}:${local.hhmm}`;
+      const nudgeSlot = ['08:00', '14:00', '19:00'].find((slot) => isDue(local, slot));
+      if (openTodayCount > 0 && nudgeSlot) {
+        const nudgeKey = `planner:today_nudge:${local.dateKey}:${nudgeSlot}`;
         const title =
-          local.hhmm === '08:00'
+          nudgeSlot === '08:00'
             ? `Morning check-in (${openTodayCount} for today)`
-            : local.hhmm === '14:00'
+            : nudgeSlot === '14:00'
             ? `Afternoon check-in (${openTodayCount} left today)`
             : `Evening check-in (${openTodayCount} open before midnight)`;
         await tryDispatchKey(nudgeKey, {
@@ -562,7 +597,7 @@ export class PushDispatcher {
         });
       }
 
-      if (local.dayOfWeek === 1 && local.hhmm === '08:00') {
+      if (local.dayOfWeek === 1 && isDue(local, '08:00')) {
         await tryDispatchKey(`planner:week_monday:${local.dateKey}`, {
           kind: 'planner',
           id: 'week_monday',
@@ -575,7 +610,7 @@ export class PushDispatcher {
         });
       }
 
-      if (local.dayOfWeek === 3 && local.hhmm === '12:00' && openWeekCount > 0) {
+      if (local.dayOfWeek === 3 && isDue(local, '12:00') && openWeekCount > 0) {
         await tryDispatchKey(`planner:week_wed:${local.dateKey}`, {
           kind: 'planner',
           id: 'week_wednesday',
@@ -585,7 +620,7 @@ export class PushDispatcher {
         });
       }
 
-      if (local.dayOfWeek === 5 && local.hhmm === '17:00' && openWeekCount > 0) {
+      if (local.dayOfWeek === 5 && isDue(local, '17:00') && openWeekCount > 0) {
         await tryDispatchKey(`planner:week_fri:${local.dateKey}`, {
           kind: 'planner',
           id: 'week_friday',
@@ -595,7 +630,7 @@ export class PushDispatcher {
         });
       }
 
-      if (local.dayOfWeek === 6 && local.hhmm === '17:00' && openWeekCount > 0) {
+      if (local.dayOfWeek === 6 && isDue(local, '17:00') && openWeekCount > 0) {
         await tryDispatchKey(`planner:week_sat:${local.dateKey}`, {
           kind: 'planner',
           id: 'week_saturday',
@@ -605,7 +640,7 @@ export class PushDispatcher {
         });
       }
 
-      if ((local.day === 8 || local.day === 15 || local.day === 22) && local.hhmm === '09:00') {
+      if ((local.day === 8 || local.day === 15 || local.day === 22) && isDue(local, '09:00')) {
         await tryDispatchKey(`planner:month_checkin:${local.monthKey}:${local.day}`, {
           kind: 'planner',
           id: local.day === 15 ? 'month_halfway' : `month_checkin_${local.day}`,
@@ -618,7 +653,7 @@ export class PushDispatcher {
         });
       }
 
-      if (local.day === Math.max(2, local.lastDayOfMonth - 3) && local.hhmm === '09:00') {
+      if (local.day === Math.max(2, local.lastDayOfMonth - 3) && isDue(local, '09:00')) {
         await tryDispatchKey(`planner:month_3d:${local.monthKey}`, {
           kind: 'planner',
           id: 'month_three_days_left',
@@ -628,7 +663,7 @@ export class PushDispatcher {
         });
       }
 
-      if (local.day === local.lastDayOfMonth && local.hhmm === '18:00') {
+      if (local.day === local.lastDayOfMonth && isDue(local, '18:00')) {
         await tryDispatchKey(`planner:month_end:${local.monthKey}`, {
           kind: 'planner',
           id: 'month_end',
@@ -638,7 +673,7 @@ export class PushDispatcher {
         });
       }
 
-      if (state.planTomorrowEnabled && local.hhmm === state.planTomorrowTime) {
+      if (state.planTomorrowEnabled && isDue(local, state.planTomorrowTime)) {
         await tryDispatchKey(`planner:plan_tomorrow:${local.dateKey}:${state.planTomorrowTime}`, {
           kind: 'planner',
           id: 'plan_tomorrow',
@@ -648,7 +683,7 @@ export class PushDispatcher {
         });
       }
 
-      if (state.sundayResetReminderEnabled && local.dayOfWeek === 0 && local.hhmm === '18:00') {
+      if (state.sundayResetReminderEnabled && local.dayOfWeek === 0 && isDue(local, '18:00')) {
         await tryDispatchKey(`planner:sunday_reset:${local.dateKey}`, {
           kind: 'planner',
           id: 'sunday_reset',
@@ -658,7 +693,7 @@ export class PushDispatcher {
         });
       }
 
-      if (state.monthGoalsReminderEnabled && local.day === 1 && local.hhmm === '08:00') {
+      if (state.monthGoalsReminderEnabled && local.day === 1 && isDue(local, '08:00')) {
         await tryDispatchKey(`planner:month_goals:${local.monthKey}`, {
           kind: 'planner',
           id: 'month_goals',
@@ -670,7 +705,7 @@ export class PushDispatcher {
     }
 
     if (stateDirty && !subscriptionStale) {
-      await this.store.saveOwner(state, nowMs);
+      await this.store.saveDeliveryLedger(state, nowMs);
     }
   }
 }

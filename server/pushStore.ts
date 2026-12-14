@@ -1,6 +1,8 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type * as webpush from 'web-push';
+import { FirestoreRest, readServiceAccount } from './firestoreRest.js';
 
 export interface ScheduledReminderPayload {
   id: string;
@@ -68,13 +70,16 @@ export interface ClientScheduleState {
   routines: ScheduledRoutinePayload[];
   deliveryLedger: Record<string, DeliveryLedgerEntry>;
   updatedAtMs: number;
+  /** When the app last sent its schedule; used to expire yesterday's "done" flags. */
+  scheduleSyncedAtMs?: number;
 }
 
-export type PushStorageMode = 'kv' | 'local_file' | 'ephemeral_tmp' | 'memory';
+export type PushStorageMode = 'firestore' | 'kv' | 'local_file' | 'ephemeral_tmp' | 'memory';
 
 export interface PushScheduleStoreOptions {
   filePath?: string;
   inMemoryOnly?: boolean;
+  firestore?: FirestoreRest;
   kvUrl?: string;
   kvToken?: string;
 }
@@ -83,6 +88,15 @@ const LEDGER_TTL_MS = 7 * 86_400_000;
 const MAX_LEDGER_ENTRIES = 500;
 const KV_OWNERS_SET_KEY = 'companion:push:owners:v1';
 const KV_OWNER_PREFIX = 'companion:push:owner:v1:';
+const KV_LEDGER_PREFIX = 'companion:push:ledger:v1:';
+const KV_CLAIM_PREFIX = 'companion:push:claim:v1:';
+const FS_OWNERS = 'pushSchedules';
+const FS_LEDGERS = 'pushLedgers';
+const FS_CLAIMS = 'pushClaims';
+
+const docId = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
+const claimId = (ownerKey: string, key: string) => docId(`${ownerKey}|${key}`);
+const withoutLedger = (state: ClientScheduleState) => JSON.stringify({ ...state, deliveryLedger: {} });
 
 function normalizeOwnerState(raw: Partial<ClientScheduleState> & { ownerKey: string }): ClientScheduleState {
   const deliveryLedger: Record<string, DeliveryLedgerEntry> = {};
@@ -132,6 +146,7 @@ function normalizeOwnerState(raw: Partial<ClientScheduleState> & { ownerKey: str
     routines: Array.isArray(raw.routines) ? raw.routines.slice(0, 50) : [],
     deliveryLedger,
     updatedAtMs: typeof raw.updatedAtMs === 'number' ? raw.updatedAtMs : Date.now(),
+    scheduleSyncedAtMs: typeof raw.scheduleSyncedAtMs === 'number' ? raw.scheduleSyncedAtMs : undefined,
   };
 }
 
@@ -162,6 +177,7 @@ export class PushScheduleStore {
   private readonly kvUrl: string | null;
   private readonly kvToken: string | null;
   private loadedFromDisk = false;
+  private readonly firestore: FirestoreRest | null = null;
 
   constructor(options?: PushScheduleStoreOptions) {
     const envKvUrl = (options?.kvUrl ?? process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL ?? '').trim();
@@ -174,6 +190,17 @@ export class PushScheduleStore {
 
     if (options?.inMemoryOnly) {
       this.storageMode = 'memory';
+      this.filePath = null;
+      this.kvUrl = null;
+      this.kvToken = null;
+      return;
+    }
+
+    // Explicit file or KV options (tests, local tools) take priority over server credentials.
+    const serviceAccount = options?.filePath || options?.kvUrl || options?.inMemoryOnly ? null : readServiceAccount();
+    if (options?.firestore || serviceAccount) {
+      this.storageMode = 'firestore';
+      this.firestore = options?.firestore ?? new FirestoreRest(serviceAccount!);
       this.filePath = null;
       this.kvUrl = null;
       this.kvToken = null;
@@ -205,27 +232,25 @@ export class PushScheduleStore {
   getStorageInfo(): { storageMode: PushStorageMode; persistentCloudStore: boolean } {
     return {
       storageMode: this.storageMode,
-      persistentCloudStore: this.storageMode === 'kv',
+      persistentCloudStore: this.storageMode === 'kv' || this.storageMode === 'firestore',
     };
   }
 
+  // Errors are thrown, never swallowed: an unreadable record must not be replaced by an empty one.
   private async kvCommand<T = unknown>(parts: string[]): Promise<T | null> {
     if (!this.kvUrl || !this.kvToken) return null;
-    try {
-      const resp = await fetch(this.kvUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.kvToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(parts),
-      });
-      if (!resp.ok) return null;
-      const parsed = (await resp.json()) as { result?: T };
-      return parsed.result ?? null;
-    } catch {
-      return null;
-    }
+    const resp = await fetch(this.kvUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.kvToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(parts),
+    });
+    if (!resp.ok) throw new Error(`KV ${parts[0]} failed (${resp.status})`);
+    const parsed = (await resp.json()) as { result?: T; error?: string };
+    if (parsed.error) throw new Error(`KV ${parts[0]} failed`);
+    return parsed.result ?? null;
   }
 
   private loadDiskIfNeeded(): void {
@@ -265,37 +290,54 @@ export class PushScheduleStore {
     }
   }
 
+  private hydrate(ownerKey: string, rawState: string, rawLedger?: string | null): ClientScheduleState {
+    const parsed = JSON.parse(rawState) as Partial<ClientScheduleState>;
+    const ledger = rawLedger ? (JSON.parse(rawLedger) as ClientScheduleState['deliveryLedger']) : parsed.deliveryLedger;
+    return normalizeOwnerState({ ...parsed, deliveryLedger: ledger, ownerKey });
+  }
+
   async getOwner(ownerKey: string): Promise<ClientScheduleState | null> {
+    if (this.firestore) {
+      const [owner, ledger] = await Promise.all([
+        this.firestore.get(FS_OWNERS, docId(ownerKey)),
+        this.firestore.get(FS_LEDGERS, docId(ownerKey)),
+      ]);
+      if (!owner) return null;
+      return this.hydrate(ownerKey, String(owner.data.json), ledger ? String(ledger.data.json) : null);
+    }
+
     if (this.storageMode === 'kv') {
-      const raw = await this.kvCommand<string>(['GET', `${KV_OWNER_PREFIX}${ownerKey}`]);
-      if (!raw) return this.cache.get(ownerKey) ?? null;
-      try {
-        const parsed = JSON.parse(raw) as Partial<ClientScheduleState>;
-        const normalized = normalizeOwnerState({ ...parsed, ownerKey });
-        this.cache.set(ownerKey, normalized);
-        return normalized;
-      } catch {
-        return null;
-      }
+      const [raw, ledger] = await Promise.all([
+        this.kvCommand<string>(['GET', `${KV_OWNER_PREFIX}${ownerKey}`]),
+        this.kvCommand<string>(['GET', `${KV_LEDGER_PREFIX}${ownerKey}`]),
+      ]);
+      return raw ? this.hydrate(ownerKey, raw, ledger) : null;
     }
 
     this.loadDiskIfNeeded();
     return this.cache.get(ownerKey) ?? null;
   }
 
+  /** Saves the schedule and subscription. The delivery ledger is written only by the dispatcher. */
   async saveOwner(state: ClientScheduleState, referenceNowMs: number = Date.now()): Promise<void> {
     const cleaned: ClientScheduleState = {
       ...state,
       deliveryLedger: pruneDeliveryLedger(state.deliveryLedger, referenceNowMs),
       updatedAtMs: referenceNowMs,
     };
-    this.cache.set(cleaned.ownerKey, cleaned);
+
+    if (this.firestore) {
+      await this.firestore.set(FS_OWNERS, docId(cleaned.ownerKey), {
+        ownerKey: cleaned.ownerKey,
+        json: withoutLedger(cleaned),
+        updatedAtMs: referenceNowMs,
+      });
+      return;
+    }
 
     if (this.storageMode === 'kv') {
-      await Promise.all([
-        this.kvCommand(['SADD', KV_OWNERS_SET_KEY, cleaned.ownerKey]),
-        this.kvCommand(['SET', `${KV_OWNER_PREFIX}${cleaned.ownerKey}`, JSON.stringify(cleaned)]),
-      ]);
+      await this.kvCommand(['SET', `${KV_OWNER_PREFIX}${cleaned.ownerKey}`, withoutLedger(cleaned)]);
+      await this.kvCommand(['SADD', KV_OWNERS_SET_KEY, cleaned.ownerKey]);
       return;
     }
 
@@ -304,12 +346,70 @@ export class PushScheduleStore {
     this.persistDisk();
   }
 
-  async listOwners(): Promise<ClientScheduleState[]> {
-    if (this.storageMode === 'kv') {
-      const ownerKeys = await this.kvCommand<string[]>(['SMEMBERS', KV_OWNERS_SET_KEY]);
-      if (!Array.isArray(ownerKeys) || ownerKeys.length === 0) {
-        return Array.from(this.cache.values());
+  async saveDeliveryLedger(state: ClientScheduleState, referenceNowMs: number = Date.now()): Promise<void> {
+    const ledger = pruneDeliveryLedger(state.deliveryLedger, referenceNowMs);
+
+    if (this.firestore) {
+      await this.firestore.set(FS_LEDGERS, docId(state.ownerKey), {
+        ownerKey: state.ownerKey,
+        json: JSON.stringify(ledger),
+      });
+      // Drop claim records that are too old to matter.
+      for (const key of Object.keys(state.deliveryLedger).filter((k) => !ledger[k])) {
+        await this.firestore.remove(FS_CLAIMS, claimId(state.ownerKey, key));
       }
+      return;
+    }
+
+    if (this.storageMode === 'kv') {
+      await this.kvCommand(['SET', `${KV_LEDGER_PREFIX}${state.ownerKey}`, JSON.stringify(ledger)]);
+      return;
+    }
+
+    await this.saveOwner({ ...state, deliveryLedger: ledger }, referenceNowMs);
+  }
+
+  /**
+   * Atomically reserves one notification so overlapping or replayed scheduler calls
+   * cannot send it twice. Local stores run in one process and rely on the ledger.
+   */
+  async claimDelivery(ownerKey: string, key: string, nowMs: number): Promise<boolean> {
+    const lockedUntilMs = nowMs + 2 * 60_000;
+    if (this.firestore) {
+      const id = claimId(ownerKey, key);
+      if (await this.firestore.setIf(FS_CLAIMS, id, { lockedUntilMs })) return true;
+      const existing = await this.firestore.get(FS_CLAIMS, id);
+      if (!existing || Number(existing.data.lockedUntilMs) > nowMs) return false;
+      return this.firestore.setIf(FS_CLAIMS, id, { lockedUntilMs }, existing.updateTime);
+    }
+    if (this.storageMode === 'kv') {
+      const ok = await this.kvCommand<string>(['SET', `${KV_CLAIM_PREFIX}${claimId(ownerKey, key)}`, '1', 'NX', 'EX', '120']);
+      return ok === 'OK';
+    }
+    return true;
+  }
+
+  /** Keeps a claim locked until `lockedUntilMs` (long after success, briefly before a retry). */
+  async settleDelivery(ownerKey: string, key: string, lockedUntilMs: number, nowMs: number): Promise<void> {
+    if (this.firestore) {
+      await this.firestore.set(FS_CLAIMS, claimId(ownerKey, key), { lockedUntilMs });
+    } else if (this.storageMode === 'kv') {
+      const seconds = Math.max(1, Math.ceil((lockedUntilMs - nowMs) / 1000));
+      await this.kvCommand(['SET', `${KV_CLAIM_PREFIX}${claimId(ownerKey, key)}`, '1', 'EX', String(seconds)]);
+    }
+  }
+
+  async listOwners(): Promise<ClientScheduleState[]> {
+    if (this.firestore) {
+      const [owners, ledgers] = await Promise.all([this.firestore.list(FS_OWNERS), this.firestore.list(FS_LEDGERS)]);
+      const byOwner = new Map(ledgers.map((l) => [String(l.data.ownerKey), String(l.data.json)]));
+      return owners.map((o) =>
+        this.hydrate(String(o.data.ownerKey), String(o.data.json), byOwner.get(String(o.data.ownerKey)))
+      );
+    }
+
+    if (this.storageMode === 'kv') {
+      const ownerKeys = (await this.kvCommand<string[]>(['SMEMBERS', KV_OWNERS_SET_KEY])) ?? [];
       const loaded = await Promise.all(ownerKeys.slice(0, 500).map((key) => this.getOwner(key)));
       return loaded.filter((item): item is ClientScheduleState => item !== null);
     }
