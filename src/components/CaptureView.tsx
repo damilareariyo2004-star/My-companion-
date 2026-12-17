@@ -352,10 +352,13 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               data-testid="home-voice-mute-btn"
               onClick={() => {
                 playSound('pop');
+                if (dotVoiceMuted) {
+                  primeDotAudioPlayer();
+                }
                 onToggleDotVoiceMute();
               }}
               aria-pressed={!dotVoiceMuted}
-              aria-label={dotVoiceMuted ? 'Unmute Dot spoken replies' : 'Mute Dot spoken replies'}
+              aria-label={dotVoiceMuted ? 'Unmute Grow AI spoken replies' : 'Mute Grow AI spoken replies'}
               className="min-w-[44px] min-h-[44px] rounded-[14px] bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center shrink-0 transition active:translate-y-[2px]"
             >
               {dotVoiceMuted ? (
@@ -450,7 +453,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <MascotAvatar mood="idle" tone="blue-on-white" className="w-9 h-9" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-black text-[#172554] dark:text-slate-100">Dot</p>
+                  <p className="text-xs font-black text-[#172554] dark:text-slate-100">Grow AI</p>
                   <p className="text-[11px] font-bold text-[#1D4ED8] dark:text-[#60A5FA]">
                     Listening... speak naturally, pause anytime. Tap Done when you finish.
                   </p>
@@ -524,7 +527,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
             >
               <MascotAvatar mood="bouncing" tone="blue-on-white" className="w-10 h-10" />
               <div className="min-w-0">
-                <p className="text-xs font-black text-[#172554] dark:text-slate-100">Dot</p>
+                <p className="text-xs font-black text-[#172554] dark:text-slate-100">Grow AI</p>
                 <p className="text-xs font-extrabold text-[#1D4ED8] dark:text-[#60A5FA]">
                   {isTranscribing
                     ? 'Listening to your recording...'
@@ -557,7 +560,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
                 className="min-h-[44px] px-3.5 rounded-[14px] bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-black text-white inline-flex items-center gap-1.5 transition active:translate-y-[2px]"
               >
                 <MessageSquare className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
-                <span>Ask Dot</span>
+                <span>Ask Grow AI</span>
               </button>
 
               <input
@@ -639,7 +642,7 @@ export const CaptureView: React.FC<CaptureViewProps> = ({
               className="chunky-btn chunky-btn-primary w-full px-5 font-black text-base flex items-center justify-center gap-2"
             >
               <Send className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
-              <span>{isParsingOnline ? 'Dot is checking...' : 'Review & Save'}</span>
+              <span>{isParsingOnline ? 'Grow AI is checking...' : 'Review & Save'}</span>
             </button>
 
             <div className="space-y-2 pt-0.5">

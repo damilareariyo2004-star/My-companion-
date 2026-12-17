@@ -463,7 +463,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             Brain Dump
           </h1>
           <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-            Type, speak, or snap a note — Dot extracts multiple items so you can review and save where they belong.
+            Type, speak, or snap a note — Grow AI extracts multiple items so you can review and save where they belong.
           </p>
           {onOpenWeek && (
             <button
@@ -612,7 +612,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
                 className="chunky-btn chunky-btn-primary px-3.5 text-xs font-black inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
               >
                 <Sparkles className="w-3.5 h-3.5" strokeWidth={2.2} aria-hidden="true" />
-                <span>{isSmartCapturing ? 'Sorting...' : 'Sort with Dot'}</span>
+                <span>{isSmartCapturing ? 'Sorting...' : 'Sort with Grow AI'}</span>
               </button>
             )}
 
@@ -693,7 +693,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
             <span>
               {isTranscribing
                 ? 'Transcribing your voice note...'
-                : 'Dot is reading and classifying your items...'}
+                : 'Grow AI is reading and classifying your items...'}
             </span>
           </div>
         )}

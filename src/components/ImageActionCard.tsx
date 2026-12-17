@@ -28,7 +28,7 @@ export const ImageActionCard: React.FC<ImageActionCardProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="What should Dot do with this image?"
+      aria-label="What should Grow AI do with this image?"
       data-testid="image-action-modal"
       className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
@@ -39,7 +39,7 @@ export const ImageActionCard: React.FC<ImageActionCardProps> = ({
             <div className="min-w-0">
               <p className="text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] flex items-center gap-1">
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Dot · Photo ready</span>
+                <span>Grow AI · Photo ready</span>
               </p>
               <h2 className="text-base font-black text-slate-900 dark:text-slate-100 truncate">
                 What would you like me to do?
@@ -70,7 +70,7 @@ export const ImageActionCard: React.FC<ImageActionCardProps> = ({
 
         <div className="space-y-1.5">
           <label htmlFor="image-help-note" className="block text-xs font-extrabold text-slate-600 dark:text-slate-300">
-            Optional note for Dot (e.g. “Explain #2” or “Reply kindly”)
+            Optional note for Grow AI (e.g. “Explain #2” or “Reply kindly”)
           </label>
           <input
             id="image-help-note"
@@ -89,6 +89,7 @@ export const ImageActionCard: React.FC<ImageActionCardProps> = ({
             disabled={isBusy}
             data-testid="image-action-save-tasks"
             onClick={() => {
+              primeDotAudioPlayer();
               playUiSound('primary');
               void onSaveTasksAndNotes(image);
             }}
@@ -110,7 +111,7 @@ export const ImageActionCard: React.FC<ImageActionCardProps> = ({
             className="chunky-btn chunky-btn-soft w-full min-h-[48px] px-4 text-sm font-black text-[#1D4ED8] dark:text-[#93C5FD] inline-flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <MessageSquare className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />
-            <span>Help me with this (Ask Dot)</span>
+            <span>Help me with this (Ask Grow AI)</span>
           </button>
         </div>
       </div>

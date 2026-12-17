@@ -161,3 +161,45 @@ test('the scheduler endpoint stays closed when CRON_SECRET is missing or wrong',
     else process.env.CRON_SECRET = previous;
   }
 });
+
+test('exact under-5-minute before_time reminders fire promptly at dueAtMs without waiting 5 minutes', async () => {
+  const store = new PushScheduleStore({ inMemoryOnly: true });
+  const createdAt = Date.UTC(2026, 11, 15, 16, 38, 0);
+  const dueAt = createdAt + 3 * 60_000; // 16:41
+  const state = owner(dueAt);
+  state.reminders = [
+    {
+      id: 'rem_3m',
+      title: 'Stretch breaks',
+      dueAtMs: dueAt,
+      triggerAtMs: dueAt,
+      deadlineAtMs: dueAt,
+      triggerMode: 'exact',
+      status: 'pending',
+      isVital: false,
+      scope: 'today',
+      todayMode: 'before_time',
+      repeatFrequencyMinutes: 3,
+      reminderMode: 'keep_nudging',
+      clientCreatedAtMs: createdAt,
+    },
+  ];
+  await store.saveOwner(state, createdAt);
+
+  const payloads: Array<{ title?: string }> = [];
+  const dispatcher = new PushDispatcher(store, async (_sub, payload) => {
+    payloads.push({ title: String(payload.title || '') });
+    return OK;
+  });
+
+  // Before due time: should not fire early
+  const early = await dispatcher.dispatchDueNotifications(createdAt + 120_000);
+  assert.equal(early.sent, 0);
+
+  // At exact due time (16:41): fires Reminder: Stretch breaks
+  const exact = await dispatcher.dispatchDueNotifications(dueAt);
+  assert.equal(exact.sent, 1);
+  assert.equal(payloads.length, 1);
+  assert.match(payloads[0].title || '', /^Reminder: Stretch breaks/);
+});
+

@@ -16,6 +16,12 @@ import type {
   TriggerMode,
 } from '../types/companion';
 import { computeDueWindowEndMs } from './routineEngine';
+import {
+  hasExplicitReminderIntent,
+  parseDeterministicTime,
+  repairSpeechTimeArtifacts,
+  type TimeZoneOptions,
+} from './timeParser';
 
 const NUMBER_WORDS: Record<string, number> = {
   a: 1,
@@ -50,24 +56,6 @@ function parseQuantity(token: string): number | null {
     return parseFloat(clean);
   }
   return NUMBER_WORDS[clean] ?? null;
-}
-
-function parseClockTime(
-  rawHour: string,
-  rawMinute: string | undefined,
-  rawMeridiem: string | undefined
-): { hour: number; minute: number } | null {
-  let hour = parseInt(rawHour, 10);
-  const minute = rawMinute ? parseInt(rawMinute, 10) : 0;
-  if (Number.isNaN(hour) || Number.isNaN(minute) || minute < 0 || minute > 59) return null;
-
-  const meridiem = rawMeridiem?.toLowerCase();
-  if (meridiem === 'pm' && hour < 12) hour += 12;
-  if (meridiem === 'am' && hour === 12) hour = 0;
-  if (!meridiem && hour > 23) return null;
-  if (meridiem && (hour < 0 || hour > 23)) return null;
-  if (hour < 0 || hour > 23) return null;
-  return { hour, minute };
 }
 
 function capitalizeSentence(text: string): string {
@@ -175,12 +163,16 @@ export function cleanSpokenDictationOffline(rawInput: string): import('../types/
 
   // Strip accidental leading/trailing fillers and consecutive repeated words ("pray pray" -> "pray")
   working = working
-    .replace(/^(?:so|well|okay|ok|hey\s+dot|dot)[,:\s]+/i, '')
+    .replace(/^(?:so|well|okay|ok|hey\s+grow\s+ai|grow\s+ai|hey\s+dot|dot)[,:\s]+/i, '')
     .replace(/\b([a-z]{1,16})\s+\1\b/gi, '$1')
     .replace(/\s+([,.;!?])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[,.\-:\s]+/, '')
     .trim();
+
+  // Repair speech-to-text time artifacts ("three minute tired ahead" -> "in 3 minutes")
+  const repairedTime = repairSpeechTimeArtifacts(working);
+  working = repairedTime.text || working;
 
   // Turn "five minutes" -> "5 minutes" for crisp display when paired with time/frequency cues
   working = working.replace(
@@ -199,12 +191,21 @@ export function cleanSpokenDictationOffline(rawInput: string): import('../types/
     }
   );
 
-  // Strip wrapper "remind me to X" -> clean natural English if followed by a clear action verb and no duration prefix
+  // Strip wrapper "remind me to X" -> clean natural English while preserving reminder intent if no verb follows
   let displayClean = working;
   if (/^(?:please\s+)?(?:remind me to|remember to|don'?t forget to|set a reminder to)\s+/i.test(displayClean)) {
     displayClean = displayClean.replace(
       /^(?:please\s+)?(?:remind me to|remember to|don'?t forget to|set a reminder to)\s+/i,
       ''
+    );
+  } else if (
+    /^(?:please\s+)?(?:set\s+(?:a\s+)?reminder(?:\s+for)?|remind\s+me)\s+(in\s+|at\s+|before\s+|by\s+|tomorrow\b|today\b|tonight\b)/i.test(
+      displayClean
+    )
+  ) {
+    displayClean = displayClean.replace(
+      /^(?:please\s+)?(?:set\s+(?:a\s+)?reminder(?:\s+for)?|remind\s+me)\s+/i,
+      'Reminder '
     );
   }
   displayClean = capitalizeSentence(displayClean || working || rawText);
@@ -255,7 +256,7 @@ function cleanTaskTitle(rawText: string, matchedPhrases: string[]): string {
 
   result = result
     .replace(
-      /^(please\s+)?(i\s+(?:also\s+)?(?:need|have|want|got)\s+to|remind me|remember|don'?t forget|set a reminder|note to self)\s*(to|that|about)?\s*/i,
+      /^(please\s+)?(i\s+(?:also\s+)?(?:need|have|want|got)\s+to|remind\s+me|remember|don'?t\s+forget|set\s+(?:a\s+)?reminder|reminder|note\s+to\s+self)\s*(to|that|about|for)?\s*/i,
       ''
     )
     .replace(/\b(vital|urgent|important|priority)\s*[:,-]?\s*/i, '')
@@ -267,7 +268,7 @@ function cleanTaskTitle(rawText: string, matchedPhrases: string[]): string {
     .trim();
 
   if (!result) {
-    result = rawText.trim();
+    result = hasExplicitReminderIntent(rawText) || matchedPhrases.length > 0 ? 'Reminder' : rawText.trim();
   }
 
   return capitalizeSentence(result).slice(0, 200);
@@ -293,7 +294,7 @@ function extractRepeatFrequencyMinutes(text: string): {
     const qty = rawQty ? parseQuantity(rawQty) : 1;
     if (qty !== null && qty > 0) {
       const mins = unit.startsWith('h') ? Math.round(qty * 60) : Math.round(qty);
-      if (mins >= 5 && mins <= 1440) {
+      if (mins >= 1 && mins <= 1440) {
         return { minutes: mins, matchedPhrase: everyUnit[0] };
       }
     }
@@ -483,188 +484,17 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
   const isVital = /\b(vital|urgent|important|must|priority|critical)\b/i.test(lower);
 
   const matchedPhrases: string[] = [];
-  let dueAtMs: number | null = null;
-  let confidence: 'high' | 'low' = 'low';
-  let hasDeadlineCue = false;
-  let relativeMinutes: number | null = null;
-
   const freqExtract = extractRepeatFrequencyMinutes(text);
   if (freqExtract.matchedPhrase) {
     matchedPhrases.push(freqExtract.matchedPhrase);
   }
 
-  // 1. Half an hour
-  const halfHourMatch = text.match(/\bin\s+(?:a\s+)?half\s+(?:an\s+)?hour\b/i);
-  if (halfHourMatch) {
-    dueAtMs = nowMs + 30 * 60_000;
-    relativeMinutes = 30;
-    matchedPhrases.push(halfHourMatch[0]);
-    confidence = 'high';
-  }
-
-  // 2. Relative durations: "in 1 hour", "in 45 minutes", "in five minutes", "in 2 days"
-  if (dueAtMs === null) {
-    const relMatch = text.match(
-      new RegExp(`\\bin\\s+(${NUMBER_WORD_PATTERN})\\s+(minutes?|mins?|hours?|hrs?|days?)\\b`, 'i')
-    );
-    if (relMatch) {
-      const qty = parseQuantity(relMatch[1]);
-      const unit = relMatch[2].toLowerCase();
-      if (qty !== null && qty > 0) {
-        let multiplier = 60_000;
-        if (unit.startsWith('h')) multiplier = 3_600_000;
-        else if (unit.startsWith('d')) multiplier = 86_400_000;
-        dueAtMs = nowMs + Math.round(qty * multiplier);
-        if (unit.startsWith('m')) {
-          relativeMinutes = Math.round(qty);
-        } else if (unit.startsWith('h')) {
-          relativeMinutes = Math.round(qty * 60);
-        }
-        matchedPhrases.push(relMatch[0]);
-        confidence = 'high';
-      }
-    }
-  }
-
-  // 3. Day + explicit time: "tomorrow at 7am", "today at 14:30", "tonight at 8:15 pm"
-  if (dueAtMs === null) {
-    const dayTimeMatch = text.match(
-      /\b(today|tomorrow|tonight)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i
-    );
-    if (dayTimeMatch) {
-      const dayWord = dayTimeMatch[1].toLowerCase();
-      const parsed = parseClockTime(dayTimeMatch[2], dayTimeMatch[3], dayTimeMatch[4]);
-      if (parsed) {
-        let { hour } = parsed;
-        if (dayWord === 'tonight' && !dayTimeMatch[4] && hour < 12) {
-          hour += 12;
-        }
-        const target = new Date(nowMs);
-        if (dayWord === 'tomorrow') {
-          target.setDate(target.getDate() + 1);
-        }
-        target.setHours(hour, parsed.minute, 0, 0);
-        dueAtMs = target.getTime();
-        matchedPhrases.push(dayTimeMatch[0]);
-        confidence = dayTimeMatch[4] || parsed.hour >= 13 ? 'high' : 'low';
-      }
-    }
-  }
-
-  // 3b. Explicit deadline: "before 3 PM", "by 5:30pm", "until noon", "before 15:00", or bare "by 8:45"
-  if (dueAtMs === null) {
-    const deadlineMatch = text.match(
-      /\b(?:before|by|until|due\s+by)\s+(?:(noon|midnight)|(\d{1,2})(?::(\d{2}))?\s*(am|pm)|(\d{1,2}):(\d{2})|(\d{1,2}))\b/i
-    );
-    if (deadlineMatch) {
-      let hour = 12;
-      let minute = 0;
-      let valid = false;
-      let isAmbiguousBare = false;
-      if (deadlineMatch[1]) {
-        const word = deadlineMatch[1].toLowerCase();
-        hour = word === 'midnight' ? 23 : 12;
-        minute = word === 'midnight' ? 59 : 0;
-        valid = true;
-      } else if (deadlineMatch[2] && deadlineMatch[4]) {
-        const parsed = parseClockTime(deadlineMatch[2], deadlineMatch[3], deadlineMatch[4]);
-        if (parsed) {
-          hour = parsed.hour;
-          minute = parsed.minute;
-          valid = true;
-        }
-      } else if (deadlineMatch[5] && deadlineMatch[6]) {
-        const parsed = parseClockTime(deadlineMatch[5], deadlineMatch[6], undefined);
-        if (parsed) {
-          hour = parsed.hour;
-          minute = parsed.minute;
-          valid = true;
-          if (hour >= 1 && hour <= 12) isAmbiguousBare = true;
-        }
-      } else if (deadlineMatch[7]) {
-        const parsed = parseClockTime(deadlineMatch[7], undefined, undefined);
-        if (parsed) {
-          hour = parsed.hour;
-          minute = parsed.minute;
-          valid = true;
-          if (hour >= 1 && hour <= 12) isAmbiguousBare = true;
-        }
-      }
-      if (valid) {
-        const target = new Date(nowMs);
-        if (isAmbiguousBare && hour >= 1 && hour <= 11) {
-          target.setHours(hour, minute, 0, 0);
-          if (target.getTime() <= nowMs) {
-            target.setHours(hour + 12, minute, 0, 0);
-          }
-        } else {
-          target.setHours(hour, minute, 0, 0);
-        }
-        if (target.getTime() <= nowMs && !/\btoday\b/i.test(lower)) {
-          target.setDate(target.getDate() + 1);
-        }
-        dueAtMs = target.getTime();
-        matchedPhrases.push(deadlineMatch[0]);
-        hasDeadlineCue = true;
-        confidence = isAmbiguousBare ? 'low' : 'high';
-      }
-    }
-  }
-
-  // 4. Standalone clock time: "at 7am", "at 6:30 pm", "at 16:00", or bare "at 8"
-  if (dueAtMs === null) {
-    const timeOnlyMatch = text.match(/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i);
-    if (timeOnlyMatch) {
-      const parsed = parseClockTime(timeOnlyMatch[1], timeOnlyMatch[2], timeOnlyMatch[3]);
-      if (parsed) {
-        const target = new Date(nowMs);
-        let hour = parsed.hour;
-        const isAmbiguousBare = !timeOnlyMatch[3] && hour >= 1 && hour <= 12;
-        if (isAmbiguousBare && hour <= 11) {
-          target.setHours(hour, parsed.minute, 0, 0);
-          if (target.getTime() <= nowMs) {
-            hour += 12;
-          }
-        }
-        target.setHours(hour, parsed.minute, 0, 0);
-        if (target.getTime() <= nowMs) {
-          target.setDate(target.getDate() + 1);
-        }
-        dueAtMs = target.getTime();
-        matchedPhrases.push(timeOnlyMatch[0]);
-        confidence = isAmbiguousBare ? 'low' : 'high';
-      }
-    }
-  }
-
-  // 5. Coarse dayparts: "tomorrow morning", "tomorrow evening", "tonight", "this evening", "tomorrow"
-  if (dueAtMs === null) {
-    const coarseMatch = text.match(
-      /\b(tomorrow\s+morning|tomorrow\s+afternoon|tomorrow\s+evening|tomorrow\s+night|tomorrow|tonight|this\s+evening|this\s+afternoon|this\s+morning)\b/i
-    );
-    if (coarseMatch) {
-      const phrase = coarseMatch[1].toLowerCase().replace(/\s+/g, ' ');
-      const target = new Date(nowMs);
-      if (phrase.startsWith('tomorrow')) {
-        target.setDate(target.getDate() + 1);
-        if (phrase.includes('afternoon')) target.setHours(14, 0, 0, 0);
-        else if (phrase.includes('evening') || phrase.includes('night')) target.setHours(19, 0, 0, 0);
-        else target.setHours(8, 0, 0, 0);
-      } else if (phrase === 'this morning') {
-        target.setHours(9, 0, 0, 0);
-        if (target.getTime() <= nowMs) target.setTime(nowMs + 30 * 60_000);
-      } else if (phrase === 'this afternoon') {
-        target.setHours(15, 0, 0, 0);
-        if (target.getTime() <= nowMs) target.setTime(nowMs + 3_600_000);
-      } else {
-        target.setHours(20, 0, 0, 0);
-        if (target.getTime() <= nowMs) target.setTime(nowMs + 3_600_000);
-      }
-      dueAtMs = target.getTime();
-      matchedPhrases.push(coarseMatch[0]);
-      confidence = 'high';
-    }
-  }
+  const timeParsed = parseDeterministicTime(text, nowMs);
+  let dueAtMs: number | null = timeParsed.dueAtMs;
+  let confidence: 'high' | 'low' = timeParsed.confidence;
+  const hasDeadlineCue = timeParsed.hasDeadlineCue;
+  const relativeMinutes: number | null = timeParsed.relativeMinutes;
+  matchedPhrases.push(...timeParsed.matchedPhrases);
 
   const recurrence = detectRecurrence(lower);
   const { scope, hasExplicitWeekOrMonth } = detectScope(lower, recurrence);
@@ -694,7 +524,7 @@ export function parseCaptureOffline(rawInput: string, nowMs: number = Date.now()
     if ((hasDeadlineCue || (hasExplicitClockOrRelTime && !hasAnytimeCue)) && itemType !== 'counted') {
       todayMode = 'before_time';
       if (repeatFrequencyMinutes === undefined) {
-        if (relativeMinutes !== null && relativeMinutes >= 5 && relativeMinutes < 30) {
+        if (relativeMinutes !== null && relativeMinutes >= 1 && relativeMinutes < 30) {
           repeatFrequencyMinutes = relativeMinutes;
         } else {
           repeatFrequencyMinutes = 30;
@@ -883,7 +713,8 @@ export function inferClassificationKind(params: {
  */
 export function splitRambleOffline(
   rawInput: string,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  explicitReminderHint: boolean = false
 ): DotCandidateItem[] {
   const preCleaned = cleanSpokenDictationOffline(rawInput);
   const cleaned = preCleaned.cleanedText.trim();
@@ -901,6 +732,9 @@ export function splitRambleOffline(
     const lower = piece.toLowerCase();
     const explicitDumpCat = inferBrainDumpCategory(lower);
     const explicitBrainDumpPhrase = /\bbrain\s*dump\b/i.test(lower);
+    const explicitReminder =
+      hasExplicitReminderIntent(lower) ||
+      (pieces.length === 1 && (explicitReminderHint || hasExplicitReminderIntent(rawInput)));
     const isTimed =
       parsed.todayMode === 'before_time' ||
       Boolean(parsed.matchedPhrase && parsed.scope === 'today');
@@ -910,6 +744,8 @@ export function splitRambleOffline(
 
     if (hasExplicitRoutineCue(lower) && !isTimed) {
       destination = 'routines';
+    } else if (explicitReminder) {
+      destination = parsed.scope === 'week' || parsed.scope === 'month' ? parsed.scope : 'today';
     } else if (
       explicitBrainDumpPhrase ||
       (!isTimed &&
@@ -990,13 +826,19 @@ export function splitRambleOffline(
         itemType === 'plan_ahead' ||
         (parsed.matchedPhrase && parsed.confidence === 'high')
     );
-    const classification = inferClassificationKind({
-      text: piece,
-      destination,
-      todayMode,
-      itemType,
-      brainDumpCategory,
-    });
+    const hasAnytimeExplicit = /\b(anytime\s+today|anytime)\b/i.test(lower);
+    const needsTimeClarification = Boolean(
+      explicitReminder && destination === 'today' && !hasExplicitDateTime && !hasAnytimeExplicit
+    );
+    const classification: ClassificationKind = needsTimeClarification
+      ? 'reminder'
+      : inferClassificationKind({
+          text: piece,
+          destination,
+          todayMode,
+          itemType,
+          brainDumpCategory,
+        });
     const dt = new Date(parsed.dueAtMs);
     const routineTimeOfDay =
       destination === 'routines'
@@ -1026,13 +868,16 @@ export function splitRambleOffline(
       dueAtMs: parsed.dueAtMs,
       dueAtIso: parsed.dueAtIso,
       hasExplicitDateTime,
+      needsTimeClarification,
       triggerAtMs: parsed.triggerAtMs,
       deadlineAtMs: parsed.deadlineAtMs,
       triggerMode: parsed.triggerMode,
       isVital: parsed.isVital,
       notes: parsed.notes,
       explanation: hints.join(' · '),
-      uncertainReason: preCleaned.clarificationQuestion,
+      uncertainReason:
+        preCleaned.clarificationQuestion ??
+        (needsTimeClarification ? 'Pick a reminder time or keep anytime today' : undefined),
       selected: true,
     };
   });
@@ -1101,10 +946,16 @@ export function interpretCaptureOffline(
   nowMs: number = Date.now()
 ): DotDraftState {
   const cleaned = cleanSpokenDictationOffline(rawInput);
-  const items = splitRambleOffline(cleaned.cleanedText || rawInput, nowMs);
-  const yesNoClarification = cleaned.clarificationQuestion
-    ? undefined
-    : detectYesNoClarification(cleaned.cleanedText || rawInput, items);
+  const items = splitRambleOffline(
+    cleaned.cleanedText || rawInput,
+    nowMs,
+    hasExplicitReminderIntent(rawInput)
+  );
+  const missingTimeItem = items.find((it) => it.needsTimeClarification);
+  const yesNoClarification =
+    cleaned.clarificationQuestion || missingTimeItem
+      ? undefined
+      : detectYesNoClarification(cleaned.cleanedText || rawInput, items);
 
   // If yesNoClarification prefers Brain Dump self_care or Today, align default item preview
   if (yesNoClarification) {
@@ -1115,8 +966,14 @@ export function interpretCaptureOffline(
     };
   }
 
+  const clarificationQuestion =
+    cleaned.clarificationQuestion ??
+    (missingTimeItem ? `When should I remind you about "${missingTimeItem.title}"?` : undefined);
+
   const dotNote = cleaned.clarificationQuestion
     ? 'I picked the most likely time — please check'
+    : missingTimeItem
+    ? 'Pick a time or choose anytime today'
     : yesNoClarification
     ? 'Quick check before I save this'
     : 'I cleaned this up for you';
@@ -1124,7 +981,7 @@ export function interpretCaptureOffline(
     rawTranscript: cleaned.rawText,
     cleanedTranscript: cleaned.cleanedText || rawInput.trim(),
     dotNote,
-    clarificationQuestion: cleaned.clarificationQuestion,
+    clarificationQuestion,
     suggestedOptions: cleaned.suggestedOptions,
     yesNoClarification,
     items,
@@ -1154,10 +1011,10 @@ const EXPLICIT_CAPTURE_COMMAND_REGEX =
   /\b(?:remind me|set a reminder|remember to|don'?t forget to|note to self|add\s+.+\s+to\s+(?:brain\s*dump|today|this\s+week|this\s+month|my\s+week|my\s+month|routines?)|put\s+.+\s+(?:in|on)\s+(?:brain\s*dump|today))\b/i;
 
 const EXPLICIT_TIME_COMMAND_REGEX =
-  /\b(?:at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|by\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|before\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|in\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|half\s+an?)\s+(?:minutes?|mins?|hours?|hrs?)|every\s+(?:day|morning|night|week|month|\d+\s*(?:mins?|minutes?|hours?))|tomorrow\s+(?:at|morning|afternoon|evening|night))\b/i;
+  /\b(?:at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|by\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|before\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)|in\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|half\s+an?)\s+(?:minutes?|mins?|hours?|hrs?)|(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s+(?:minutes?|mins?|hours?|hrs?)\s+(?:(?:tired|tried|tied|time)\s+)?(?:ahead|from\s+now)|every\s+(?:day|morning|night|week|month|\d+\s*(?:mins?|minutes?|hours?))|tomorrow\s+(?:at|morning|afternoon|evening|night))\b/i;
 
 const CONVERSATIONAL_CHAT_REGEX =
-  /^(?:hey\s+dot[\s,]+|dot[\s,]+)?(?:help\s+me\b|can\s+you\b|could\s+you\b|would\s+you\b|will\s+you\b|what\s+(?:should|can|do|is|are|was|were|would)\b|how\s+(?:do|can|should|would|to)\b|why\s+(?:do|did|is|are|am)\b|who\s+is\b|when\s+(?:is|should|was|do)\b|where\s+(?:is|can|should)\b|explain\b|draft\b|write\s+(?:me|a|an|this)\b|rewrite\b|polish\b|summarize\b|summarise\b|give\s+me\s+(?:advice|tips|ideas)\b|talk\s+to\s+me\b|suggest\b|brainstorm\b|solve\b|calculate\b|tell\s+me\b|i\s+(?:feel|am\s+feeling|'m\s+feeling)\b|i'?m\s+(?:stressed|anxious|overwhelmed|tired|sad|stuck|low|nervous|worried)\b)/i;
+  /^(?:hey\s+(?:grow\s+ai|dot)[\s,]+|(?:grow\s+ai|dot)[\s,]+)?(?:help\s+me\b|can\s+you\b|could\s+you\b|would\s+you\b|will\s+you\b|what\s+(?:should|can|do|is|are|was|were|would)\b|how\s+(?:do|can|should|would|to)\b|why\s+(?:do|did|is|are|am)\b|who\s+is\b|when\s+(?:is|should|was|do)\b|where\s+(?:is|can|should)\b|explain\b|draft\b|write\s+(?:me|a|an|this)\b|rewrite\b|polish\b|summarize\b|summarise\b|give\s+me\s+(?:advice|tips|ideas)\b|talk\s+to\s+me\b|suggest\b|brainstorm\b|solve\b|calculate\b|tell\s+me\b|i\s+(?:feel|am\s+feeling|'m\s+feeling)\b|i'?m\s+(?:stressed|anxious|overwhelmed|tired|sad|stuck|low|nervous|worried)\b)/i;
 
 /**
  * Classifies whether a user utterance should route to Dot's task/reminder capture flow
@@ -1291,8 +1148,8 @@ export function classifyDotChatFailure(
   const firstName = preferredName?.trim().split(/\s+/)[0];
   if (!isNavigatorOnline) {
     const offlineContent = firstName
-      ? `You appear to be offline right now, ${firstName}. Once you're back online, tap below to send this to Dot.`
-      : `You appear to be offline right now. Once you're back online, tap below to send this to Dot.`;
+      ? `You appear to be offline right now, ${firstName}. Once you're back online, tap below to send this to Grow AI.`
+      : `You appear to be offline right now. Once you're back online, tap below to send this to Grow AI.`;
     return {
       isOffline: true,
       isError: true,
@@ -1307,6 +1164,145 @@ export function classifyDotChatFailure(
     content: retryText,
     spokenReply: "I didn't catch that. Tap to retry.",
   };
+}
+
+export function buildCaptureDraftSpokenText(
+  draft: Pick<DotDraftState, 'items' | 'clarificationQuestion' | 'dotNote'>,
+  nowMs: number = Date.now()
+): string {
+  if (draft.clarificationQuestion && draft.clarificationQuestion.trim()) {
+    return draft.clarificationQuestion.trim();
+  }
+  if (draft.items.length === 1) {
+    const item = draft.items[0];
+    if (
+      item.destination === 'today' &&
+      item.todayMode === 'before_time' &&
+      typeof item.dueAtMs === 'number' &&
+      Number.isFinite(item.dueAtMs)
+    ) {
+      return `I heard ${item.title}, ${formatExactTime(item.dueAtMs, nowMs)}. Tap Save when you're ready.`;
+    }
+    return `Got it: ${item.title}. Review and tap Save when you're ready.`;
+  }
+  if (draft.items.length > 1) {
+    return `I organized ${draft.items.length} items for you. Review them and tap Save when you're ready.`;
+  }
+  return draft.dotNote?.trim() || '';
+}
+
+export function refinePhotoCandidateItems(
+  items: DotCandidateItem[],
+  nowMs: number = Date.now(),
+  tz?: TimeZoneOptions
+): DotCandidateItem[] {
+  return items.map((item) => {
+    const combinedText = `${item.title} ${item.notes ?? ''}`.trim();
+    const repaired = repairSpeechTimeArtifacts(combinedText).text || combinedText;
+    const det = parseDeterministicTime(repaired, nowMs, tz);
+    const looksLikeReminder =
+      item.classification === 'reminder' || hasExplicitReminderIntent(repaired);
+
+    let next: DotCandidateItem = { ...item };
+
+    if (det.dueAtMs !== null) {
+      const dueMs = det.dueAtMs;
+      const shouldPromoteFromBrainDump = next.destination === 'brain_dump';
+      const nextDestination = shouldPromoteFromBrainDump ? 'today' : next.destination;
+      const nextTodayMode =
+        nextDestination === 'today' ? 'before_time' : next.todayMode;
+      const nextFreq =
+        nextTodayMode === 'before_time'
+          ? det.relativeMinutes !== null && det.relativeMinutes >= 1 && det.relativeMinutes < 30
+            ? det.relativeMinutes
+            : next.repeatFrequencyMinutes ?? 30
+          : next.repeatFrequencyMinutes;
+
+      next = {
+        ...next,
+        destination: nextDestination,
+        brainDumpCategory: nextDestination === 'brain_dump' ? next.brainDumpCategory : undefined,
+        classification:
+          shouldPromoteFromBrainDump && next.classification === 'personal_note'
+            ? looksLikeReminder
+              ? 'reminder'
+              : 'task'
+            : next.classification,
+        todayMode: nextTodayMode,
+        dueAtMs: !next.hasExplicitDateTime || !next.dueAtMs ? dueMs : next.dueAtMs,
+        dueAtIso:
+          !next.hasExplicitDateTime || !next.dueAtMs
+            ? new Date(dueMs).toISOString()
+            : next.dueAtIso,
+        triggerAtMs:
+          !next.hasExplicitDateTime || !next.triggerAtMs ? dueMs : next.triggerAtMs,
+        deadlineAtMs:
+          !next.hasExplicitDateTime || !next.deadlineAtMs ? dueMs : next.deadlineAtMs,
+        triggerMode: next.triggerMode ?? (det.hasDeadlineCue ? 'advance' : 'exact'),
+        hasExplicitDateTime: true,
+        needsTimeClarification: false,
+        repeatFrequencyMinutes: nextFreq,
+      };
+    } else if (
+      looksLikeReminder &&
+      !next.hasExplicitDateTime &&
+      !/\b(anytime\s+today|anytime)\b/i.test(repaired)
+    ) {
+      const nextDestination =
+        next.destination === 'week' || next.destination === 'month' ? next.destination : 'today';
+      next = {
+        ...next,
+        destination: nextDestination,
+        classification: 'reminder',
+        brainDumpCategory: undefined,
+        todayMode: nextDestination === 'today' ? 'anytime' : next.todayMode,
+        needsTimeClarification: true,
+        uncertainReason: next.uncertainReason || 'Pick a reminder time or keep anytime today',
+      };
+    }
+
+    return next;
+  });
+}
+
+export function parsePhotoSummaryItemsOffline(
+  summaryText: string,
+  nowMs: number = Date.now(),
+  defaultDestination: 'today' | 'brain_dump' = 'today',
+  tz?: TimeZoneOptions
+): DotCandidateItem[] {
+  const lines = summaryText
+    .split(/\r?\n+/)
+    .map((line) => line.replace(/^\s*(?:[-*•]+|\d+[.)]|\[[ xX]?\])\s*/, '').trim())
+    .filter((line) => line.length >= 2);
+
+  if (lines.length === 0) return [];
+
+  const extracted: DotCandidateItem[] = [];
+  for (const line of lines) {
+    const pieces = splitRambleOffline(line, nowMs, hasExplicitReminderIntent(line));
+    for (const p of pieces) {
+      let adjusted = { ...p, tempId: `dot_img_${nowMs}_${extracted.length}` };
+      if (
+        !adjusted.hasExplicitDateTime &&
+        !adjusted.needsTimeClarification &&
+        defaultDestination === 'today' &&
+        adjusted.destination === 'brain_dump' &&
+        !adjusted.brainDumpCategory?.match(/^(top_priority|top3|contact|schedule|learn|create|quick|self_care)$/)
+      ) {
+        adjusted = {
+          ...adjusted,
+          destination: 'today',
+          classification: 'task',
+          brainDumpCategory: undefined,
+          todayMode: 'anytime',
+        };
+      }
+      extracted.push(adjusted);
+    }
+  }
+
+  return refinePhotoCandidateItems(extracted.slice(0, 10), nowMs, tz);
 }
 
 

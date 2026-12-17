@@ -16,6 +16,10 @@ const SILENT_WAV_DATA_URI =
 let sharedAudioEl: HTMLAudioElement | null = null;
 let currentObjectUrl: string | null = null;
 let activeFetchController: AbortController | null = null;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let cachedBrowserVoices: SpeechSynthesisVoice[] = [];
+let voiceInitAttached = false;
+let speechSynthesisPrimed = false;
 let clientTtsCooldownUntilMs = 0;
 let speakGeneration = 0;
 let playbackSnapshot: DotPlaybackSnapshot = { status: 'idle', messageId: null };
@@ -47,6 +51,34 @@ export function subscribeDotPlaybackState(
   };
 }
 
+/**
+ * Attaches an early voiceschanged listener so mobile Chrome/Safari voices are cached
+ * before the user triggers speech playback.
+ */
+export function initDotVoice(): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || voiceInitAttached) {
+    return;
+  }
+  voiceInitAttached = true;
+  try {
+    const synth = window.speechSynthesis;
+    const refreshVoices = () => {
+      try {
+        const list = synth.getVoices();
+        if (list.length > 0) {
+          cachedBrowserVoices = list;
+        }
+      } catch {
+        // Ignore getVoices issues
+      }
+    };
+    refreshVoices();
+    synth.addEventListener?.('voiceschanged', refreshVoices);
+  } catch {
+    // Ignore environments without full speechSynthesis support
+  }
+}
+
 function revokeActiveObjectUrl(): void {
   if (currentObjectUrl && typeof URL !== 'undefined') {
     try {
@@ -74,10 +106,45 @@ function getSharedAudioPlayer(): HTMLAudioElement | null {
 
 /**
  * Must be called SYNCHRONOUSLY inside a user tap/click handler BEFORE awaiting any API request.
- * Unlocks the single shared HTMLAudioElement on iOS Safari so async Gemini TTS audio can play reliably.
+ * Unlocks both the shared HTMLAudioElement and browser SpeechSynthesis on iOS Safari / standalone PWAs.
  */
 export function primeDotAudioPlayer(): void {
+  initDotVoice();
   unlockAudioEngine();
+
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      const synth = window.speechSynthesis;
+      const list = synth.getVoices();
+      if (list.length > 0) {
+        cachedBrowserVoices = list;
+      }
+      if (synth.paused) {
+        synth.resume();
+      }
+      if (!speechSynthesisPrimed && !synth.speaking && !synth.pending) {
+        speechSynthesisPrimed = true;
+        const silentUtterance = new SpeechSynthesisUtterance(' ');
+        silentUtterance.volume = 0;
+        silentUtterance.rate = 10;
+        activeUtterance = silentUtterance;
+        silentUtterance.onend = () => {
+          if (activeUtterance === silentUtterance) {
+            activeUtterance = null;
+          }
+        };
+        silentUtterance.onerror = () => {
+          if (activeUtterance === silentUtterance) {
+            activeUtterance = null;
+          }
+        };
+        synth.speak(silentUtterance);
+      }
+    } catch {
+      // Ignore speechSynthesis prime issues
+    }
+  }
+
   const audio = getSharedAudioPlayer();
   if (!audio) return;
   try {
@@ -131,14 +198,60 @@ export function stopDotSpeaking(): void {
     }
   }
   revokeActiveObjectUrl();
+  activeUtterance = null;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
-      window.speechSynthesis.cancel();
+      const synth = window.speechSynthesis;
+      // Only cancel when actually speaking/pending; calling cancel() while idle drops the next utterance on WebKit/Chrome.
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+      }
     } catch {
       // Ignore synthesis cancel errors
     }
   }
   notifyPlayback({ status: 'idle', messageId: null });
+}
+
+export function isRawPcmMimeType(mimeType: string): boolean {
+  return /audio\/(?:pcm|l16)/i.test(mimeType);
+}
+
+export function wrapPcmBytesAsWav(pcmBytes: Uint8Array, mimeType: string): Uint8Array {
+  const rateMatch = mimeType.match(/rate=(\d+)/i);
+  const sampleRate = rateMatch ? Math.max(8000, Math.min(96000, Number(rateMatch[1]))) : 24000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBytes.byteLength;
+
+  const wavBuffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(wavBuffer);
+
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM fmt chunk size
+  view.setUint16(20, 1, true); // PCM format = 1
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const out = new Uint8Array(wavBuffer);
+  out.set(pcmBytes, 44);
+  return out;
 }
 
 function base64ToBlobUrl(base64: string, mimeType: string): string {
@@ -147,6 +260,13 @@ function base64ToBlobUrl(base64: string, mimeType: string): string {
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i++) {
     bytes[i] = binary.charCodeAt(i);
+  }
+  if (isRawPcmMimeType(mimeType)) {
+    const wavBytes = wrapPcmBytesAsWav(bytes, mimeType);
+    const wavCopy = new Uint8Array(wavBytes.byteLength);
+    wavCopy.set(wavBytes);
+    const blob = new Blob([wavCopy], { type: 'audio/wav' });
+    return URL.createObjectURL(blob);
   }
   const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
   return URL.createObjectURL(blob);
@@ -158,20 +278,26 @@ function speakWithBrowserSynthesis(
   volume: number,
   generation: number,
   messageId: string | null
-): void {
+): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     notifyPlayback({ status: 'idle', messageId: null });
-    return;
+    return false;
   }
-  if (generation !== speakGeneration) return;
+  if (generation !== speakGeneration) return false;
   try {
     const synth = window.speechSynthesis;
     if (synth.speaking || synth.pending) {
       synth.cancel();
     }
+    if (synth.paused) {
+      synth.resume();
+    }
 
     const startUtterance = (voices: SpeechSynthesisVoice[]) => {
       if (generation !== speakGeneration) return;
+      if (voices.length > 0) {
+        cachedBrowserVoices = voices;
+      }
       const utterance = new SpeechSynthesisUtterance(text.slice(0, 500));
       utterance.volume = Math.max(0.05, Math.min(1, volume));
       utterance.rate = 1.01;
@@ -185,29 +311,42 @@ function speakWithBrowserSynthesis(
         utterance.lang = 'en-US';
       }
 
+      // Retain reference at module level so Safari/Chrome does not GC mid-speech
+      activeUtterance = utterance;
+
       utterance.onstart = () => {
         if (generation === speakGeneration) {
           notifyPlayback({ status: 'playing', messageId });
         }
       };
       utterance.onend = () => {
+        if (activeUtterance === utterance) {
+          activeUtterance = null;
+        }
         if (generation === speakGeneration) {
           notifyPlayback({ status: 'idle', messageId: null });
         }
       };
       utterance.onerror = () => {
+        if (activeUtterance === utterance) {
+          activeUtterance = null;
+        }
         if (generation === speakGeneration) {
           notifyPlayback({ status: 'idle', messageId: null });
         }
       };
 
+      if (synth.paused) {
+        synth.resume();
+      }
       synth.speak(utterance);
     };
 
     const initialVoices = synth.getVoices();
-    if (initialVoices.length > 0) {
-      startUtterance(initialVoices);
-      return;
+    const resolvedVoices = initialVoices.length > 0 ? initialVoices : cachedBrowserVoices;
+    if (resolvedVoices.length > 0) {
+      startUtterance(resolvedVoices);
+      return true;
     }
 
     // Android Chrome often populates getVoices() asynchronously on first load
@@ -225,10 +364,12 @@ function speakWithBrowserSynthesis(
     };
     synth.addEventListener?.('voiceschanged', onVoicesChanged);
     window.setTimeout(finishWait, 180);
+    return true;
   } catch {
     if (generation === speakGeneration) {
       notifyPlayback({ status: 'idle', messageId: null });
     }
+    return false;
   }
 }
 
@@ -260,7 +401,11 @@ export function speakQuickAcknowledgement(
       if (synth.speaking || synth.pending) {
         synth.cancel();
       }
-      const voices = synth.getVoices();
+      if (synth.paused) {
+        synth.resume();
+      }
+      const liveVoices = synth.getVoices();
+      const voices = liveVoices.length > 0 ? liveVoices : cachedBrowserVoices;
       const utterance = new SpeechSynthesisUtterance(clean.slice(0, 120));
       utterance.volume = Math.max(0.05, Math.min(1, volume));
       utterance.rate = 1.04;
@@ -272,17 +417,24 @@ export function speakQuickAcknowledgement(
       } else {
         utterance.lang = 'en-US';
       }
+      activeUtterance = utterance;
       utterance.onstart = () => {
         if (currentGen === speakGeneration) {
           notifyPlayback({ status: 'playing', messageId: 'quick-ack' });
         }
       };
       utterance.onend = () => {
+        if (activeUtterance === utterance) {
+          activeUtterance = null;
+        }
         if (currentGen === speakGeneration) {
           notifyPlayback({ status: 'idle', messageId: null });
         }
       };
       utterance.onerror = () => {
+        if (activeUtterance === utterance) {
+          activeUtterance = null;
+        }
         if (currentGen === speakGeneration) {
           notifyPlayback({ status: 'idle', messageId: null });
         }
@@ -330,8 +482,7 @@ export async function speakAsDot(
       (typeof navigator !== 'undefined' && navigator.onLine === false) ||
       Date.now() < clientTtsCooldownUntilMs
     ) {
-      speakWithBrowserSynthesis(clean, gender, volume, currentGen, messageId);
-      return true;
+      return speakWithBrowserSynthesis(clean, gender, volume, currentGen, messageId);
     }
 
     notifyPlayback({ status: 'loading', messageId });
@@ -453,7 +604,7 @@ export async function speakAsDot(
   }
 
   if (currentGen === speakGeneration) {
-    speakWithBrowserSynthesis(clean, gender, volume, currentGen, messageId);
+    return speakWithBrowserSynthesis(clean, gender, volume, currentGen, messageId);
   }
   return false;
 }
@@ -461,8 +612,8 @@ export async function speakAsDot(
 export function buildDotVoicePreviewLine(preferredName?: string): string {
   const cleanName = preferredName?.trim().split(/\s+/)[0];
   return cleanName
-    ? `Hey ${cleanName}, I'm Dot. Ready to make today feel calm and clear?`
-    : `Hey there, I'm Dot. Ready to make today feel calm and clear?`;
+    ? `Hey ${cleanName}, I'm Grow AI. Ready to make today feel calm and clear?`
+    : `Hey there, I'm Grow AI. Ready to make today feel calm and clear?`;
 }
 
 export async function previewDotVoice(

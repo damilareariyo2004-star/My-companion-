@@ -17,6 +17,13 @@ import {
   type ScheduledRoutinePayload,
 } from './pushStore.js';
 import { PushDispatcher, type PushSenderFn } from './pushDispatcher.js';
+import {
+  hasExplicitReminderIntent,
+  parseDeterministicTime,
+  repairSpeechTimeArtifacts,
+  resolveIsoInDeviceTimezone,
+  type TimeZoneOptions,
+} from '../src/utils/timeParser.js';
 
 dotenv.config();
 
@@ -159,6 +166,10 @@ interface RawCandidateShape {
   routineTimeOfDay?: string;
   routineIntervalMinutes?: number;
   hasExplicitDateTime?: boolean;
+  needsTimeClarification?: boolean;
+  triggerAtMs?: number;
+  deadlineAtMs?: number;
+  triggerMode?: string;
   dueAtIso?: string;
   isVital?: boolean;
   notes?: string;
@@ -256,13 +267,21 @@ function normalizeCandidateItem(
     defaultDestination: string;
     explicitFreqMin?: number;
     explicitRelMin?: number;
+    deterministicDueAtMs?: number | null;
+    deterministicHasDeadline?: boolean;
+    tz?: TimeZoneOptions;
     defaultReminderMode?: string;
     defaultExplanation?: string;
   }
 ) {
-  const parsedDue = Date.parse(it.dueAtIso ?? '');
-  let dueAtMs = Number.isFinite(parsedDue) ? parsedDue : opts.nowMs + 3_600_000;
+  const parsedDue = resolveIsoInDeviceTimezone(it.dueAtIso, opts.tz);
+  let dueAtMs = parsedDue !== null ? parsedDue : opts.nowMs + 3_600_000;
   if (
+    typeof opts.deterministicDueAtMs === 'number' &&
+    Number.isFinite(opts.deterministicDueAtMs)
+  ) {
+    dueAtMs = opts.deterministicDueAtMs;
+  } else if (
     opts.idx === 0 &&
     opts.explicitRelMin !== undefined &&
     Math.abs(dueAtMs - (opts.nowMs + opts.explicitRelMin * 60_000)) > 120_000
@@ -270,7 +289,7 @@ function normalizeCandidateItem(
     dueAtMs = opts.nowMs + opts.explicitRelMin * 60_000;
   }
 
-  const destination = VALID_DESTINATIONS.has(it.destination ?? '')
+  let destination = VALID_DESTINATIONS.has(it.destination ?? '')
     ? it.destination!
     : opts.defaultDestination;
   const itemType = VALID_TYPES.has(it.itemType ?? '')
@@ -286,31 +305,42 @@ function normalizeCandidateItem(
   const reminderMode = VALID_MODES.has(it.reminderMode ?? '')
     ? it.reminderMode!
     : opts.defaultReminderMode || 'once';
-  const brainDumpCategory =
+  let brainDumpCategory =
     destination === 'brain_dump'
       ? VALID_DUMP_CATS.has(it.brainDumpCategory ?? '')
         ? it.brainDumpCategory!
         : 'unsorted'
       : undefined;
-  const classification = VALID_CLASSIFICATIONS.has(it.classification ?? '')
+  let classification = VALID_CLASSIFICATIONS.has(it.classification ?? '')
     ? it.classification!
     : inferClassificationFallback(destination, itemType, brainDumpCategory);
 
-  const hasExplicitDateTime =
-    typeof it.hasExplicitDateTime === 'boolean'
-      ? it.hasExplicitDateTime
-      : destination === 'today' && it.todayMode === 'before_time';
+  const detTimed =
+    typeof opts.deterministicDueAtMs === 'number' &&
+    Number.isFinite(opts.deterministicDueAtMs);
+
+  const hasExplicitDateTime = detTimed
+    ? true
+    : typeof it.hasExplicitDateTime === 'boolean'
+    ? it.hasExplicitDateTime
+    : destination === 'today' && it.todayMode === 'before_time';
+
+  if (detTimed && destination === 'brain_dump') {
+    destination = 'today';
+    brainDumpCategory = undefined;
+    if (classification === 'personal_note') classification = 'reminder';
+  }
 
   const todayMode =
     destination === 'today'
-      ? it.todayMode === 'before_time'
+      ? it.todayMode === 'before_time' || detTimed
         ? 'before_time'
         : 'anytime'
       : undefined;
 
   const aiFreq =
     typeof it.repeatFrequencyMinutes === 'number' && Number.isFinite(it.repeatFrequencyMinutes)
-      ? Math.min(1440, Math.max(5, Math.round(it.repeatFrequencyMinutes)))
+      ? Math.min(1440, Math.max(1, Math.round(it.repeatFrequencyMinutes)))
       : undefined;
 
   const repeatFrequencyMinutes =
@@ -320,6 +350,13 @@ function normalizeCandidateItem(
           ? opts.explicitRelMin
           : aiFreq ?? 30)
       : undefined;
+
+  const triggerMode =
+    typeof it.triggerMode === 'string' && (it.triggerMode === 'exact' || it.triggerMode === 'advance')
+      ? it.triggerMode
+      : opts.deterministicHasDeadline
+      ? 'advance'
+      : 'exact';
 
   const routineTimeOfDay =
     destination === 'routines' || classification === 'routine'
@@ -375,11 +412,15 @@ function normalizeCandidateItem(
     routineTimeOfDay,
     routineIntervalMinutes,
     hasExplicitDateTime,
+    needsTimeClarification: Boolean(it.needsTimeClarification),
     dueAtMs,
     dueAtIso: new Date(dueAtMs).toISOString(),
+    triggerAtMs: typeof it.triggerAtMs === 'number' ? it.triggerAtMs : dueAtMs,
+    deadlineAtMs: typeof it.deadlineAtMs === 'number' ? it.deadlineAtMs : dueAtMs,
+    triggerMode,
     isVital: Boolean(it.isVital),
     notes: typeof it.notes === 'string' && it.notes.trim() ? it.notes.trim().slice(0, 300) : undefined,
-    explanation: (it.explanation || opts.defaultExplanation || 'Organized by Dot').slice(0, 140),
+    explanation: (it.explanation || opts.defaultExplanation || 'Organized by Grow AI').slice(0, 140),
     uncertainReason:
       typeof it.uncertainReason === 'string' && it.uncertainReason.trim()
         ? it.uncertainReason.trim().slice(0, 180)
@@ -446,8 +487,8 @@ export function createApp(options?: CreateAppOptions) {
       model: 'gemini-4-hydrogen',
       secretName: 'GEMINI_API_KEY',
       setupHint: connected
-        ? 'Dot AI capture, photo OCR, conversation, and voice are active.'
-        : 'Add GEMINI_API_KEY in AI Studio Settings → Secrets (or in your local .env file) to enable Dot AI.',
+        ? 'Grow AI capture, photo OCR, conversation, and voice are active.'
+        : 'Add GEMINI_API_KEY in AI Studio Settings → Secrets (or in your local .env file) to enable Grow AI.',
     });
   });
 
@@ -966,11 +1007,21 @@ export function createApp(options?: CreateAppOptions) {
     const nowIso = typeof req.body?.nowIso === 'string' ? req.body.nowIso : new Date().toISOString();
     const localTimeString = typeof req.body?.localTimeString === 'string' ? req.body.localTimeString : nowIso;
     const timezoneOffsetMinutes = Number(req.body?.timezoneOffsetMinutes ?? 0);
+    const ianaTimeZone =
+      typeof req.body?.ianaTimeZone === 'string' && req.body.ianaTimeZone.trim()
+        ? req.body.ianaTimeZone.trim().slice(0, 80)
+        : undefined;
+    const tz: TimeZoneOptions = {
+      timezoneOffsetMinutes: Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes : 0,
+      ianaTimeZone,
+    };
 
     if (!text || text.length > 2000) {
       res.status(400).json({ error: 'Capture text must be between 1 and 2000 characters.' });
       return;
     }
+
+    const repairedPre = repairSpeechTimeArtifacts(text).text || text;
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -988,29 +1039,32 @@ export function createApp(options?: CreateAppOptions) {
         },
       });
 
-      const dotCorePersona = `You are Dot, ${userName}'s intelligent personal assistant. Turn spoken dictation or messy Brain Dump thoughts into accurate, preserved English items with clear classifications and destinations. Preserve original meaning and NEVER invent missing dates or deadlines.`;
+      const dotCorePersona = `You are Grow AI, ${userName}'s intelligent personal assistant. Turn spoken dictation or messy Brain Dump thoughts into accurate, preserved English items with clear classifications and destinations. Fix obvious speech-to-text typos using context, keep wording concise, and NEVER invent missing dates or deadlines.`;
 
       const runInterpret = () =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
           contents: [
             `Current UTC time: ${nowIso}`,
-            `User local time: ${localTimeString} (UTC offset minutes: ${timezoneOffsetMinutes})`,
+            `User local time: ${localTimeString} (IANA: ${ianaTimeZone || 'unknown'}, UTC offset minutes: ${timezoneOffsetMinutes})`,
             `Raw user dictation or note: "${text}"`,
-          ].join('\n'),
+            repairedPre !== text ? `Pre-cleaned time wording hint: "${repairedPre}"` : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             systemInstruction: [
               dotCorePersona,
               '',
               'OUTPUT REQUIREMENTS:',
-              '1. cleanedTranscript: Rewrite into clear natural English keeping the final intent and original meaning. Drop speech fillers/stutters ("um", "uh", "actually wait"). NEVER fabricate facts or dates the user did not express.',
-              '2. dotNote: Warm 1-line summary note from Dot.',
-              '3. clarificationQuestion & suggestedOptions: Leave empty unless a time/date/quantity is genuinely ambiguous or conflicting.',
+              '1. cleanedTranscript: Rewrite into clear natural English keeping the final intent, fixing obvious speech-to-text errors (e.g. "three minute tired ahead" -> "in 3 minutes"), and dropping speech fillers/stutters. Use AI for wording only; NEVER fabricate facts or dates the user did not express.',
+              '2. dotNote: Warm 1-line summary note.',
+              '3. clarificationQuestion & suggestedOptions: Leave empty unless a time/date/quantity is genuinely ambiguous or a reminder has no time specified.',
               '4. items (1 to 8 independent items): Split compound captures into clean separate items.',
-              '5. classification (choose exact best match): "task", "scheduled_activity", "reminder", "routine", "project", "idea", "personal_note", or "important_info".',
-              '6. destination: Use "today", "week", "month", "routines" (for recurring daily habits/routines with routineTimeOfDay HH:MM and routineIntervalMinutes), or "brain_dump" (with best brainDumpCategory: unsorted, top_priority, top3, contact, schedule, learn, create, quick, self_care).',
-              '7. NEVER INVENT DATES: Set hasExplicitDateTime=true ONLY when the user gave an explicit date, clock time, day ("Friday", "tomorrow"), or relative offset ("in 5 min"). If no date/time is mentioned (e.g., an idea, note, project thought, or important info), set hasExplicitDateTime=false and keep destination="brain_dump" (unless it is clearly a routine or month goal).',
+              '5. classification (choose exact best match): "task", "scheduled_activity", "reminder", "routine", "project", "idea", "personal_note", or "important_info". If the user explicitly asked to set a reminder ("remind me", "set a reminder"), NEVER classify it as "personal_note" — always use "reminder".',
+              '6. destination: Use "today", "week", "month", "routines" (for recurring daily habits/routines with routineTimeOfDay HH:MM and routineIntervalMinutes), or "brain_dump" (with best brainDumpCategory: unsorted, top_priority, top3, contact, schedule, learn, create, quick, self_care). Keep reminders on "today" unless they belong to "week" or "month".',
+              '7. NEVER INVENT DATES: Set hasExplicitDateTime=true ONLY when the user gave an explicit date, clock time, day ("Friday", "tomorrow"), or relative offset ("in 3 min", "3 minutes ahead"). If a reminder has no date/time, set hasExplicitDateTime=false, todayMode="anytime", and ask when to remind them in clarificationQuestion. If a non-reminder note has no date/time, set hasExplicitDateTime=false and keep destination="brain_dump".',
               '8. If an interpretation or timing is uncertain, explain briefly in uncertainReason so the user confirms before saving.',
             ].join('\n'),
             responseMimeType: 'application/json',
@@ -1044,7 +1098,7 @@ export function createApp(options?: CreateAppOptions) {
 
       const rawJson = (response.text ?? '').trim();
       if (!rawJson) {
-        res.status(502).json({ error: 'Empty response from Dot.' });
+        res.status(502).json({ error: 'Empty response from Grow AI.' });
         return;
       }
 
@@ -1084,12 +1138,13 @@ export function createApp(options?: CreateAppOptions) {
         return wordNums[lowerTok] ?? null;
       };
 
-      const cleanedTranscriptText =
+      const rawAiCleaned =
         typeof parsed.cleanedTranscript === 'string' && parsed.cleanedTranscript.trim()
           ? parsed.cleanedTranscript.trim().slice(0, 500)
-          : text.slice(0, 500);
+          : repairedPre.slice(0, 500);
+      const cleanedTranscriptText = (repairSpeechTimeArtifacts(rawAiCleaned).text || rawAiCleaned).slice(0, 500);
 
-      const freqSourceText = `${cleanedTranscriptText} ${text}`;
+      const freqSourceText = `${cleanedTranscriptText} ${repairedPre}`;
       const explicitFreqMatch = freqSourceText.match(
         new RegExp(`\\bevery\\s+(${numPattern})\\s*(min(?:ute)?s?|hrs?|hours?)\\b`, 'i')
       );
@@ -1098,42 +1153,73 @@ export function createApp(options?: CreateAppOptions) {
         explicitFreqMatch && explicitFreqQty !== null
           ? Math.min(
               1440,
-              Math.max(5, explicitFreqQty * (/^h/i.test(explicitFreqMatch[2]) ? 60 : 1))
+              Math.max(1, explicitFreqQty * (/^h/i.test(explicitFreqMatch[2]) ? 60 : 1))
             )
           : undefined;
 
-      const explicitRelMatch = cleanedTranscriptText.match(
-        new RegExp(`\\bin\\s+(${numPattern})\\s*(minutes?|mins?)\\b`, 'i')
-      );
-      const explicitRelQty = explicitRelMatch ? parseQty(explicitRelMatch[1]) : null;
-      const explicitRelMin =
-        explicitRelQty !== null && explicitRelQty >= 5 && explicitRelQty < 30 ? explicitRelQty : undefined;
-
       const baseNowParsed = Date.parse(nowIso);
       const nowMs = Number.isFinite(baseNowParsed) ? baseNowParsed : Date.now();
-      const items = (Array.isArray(parsed.items) ? parsed.items : [])
+      const detTimeFromRaw = parseDeterministicTime(repairedPre, nowMs, tz);
+      const detTime =
+        detTimeFromRaw.dueAtMs !== null
+          ? detTimeFromRaw
+          : parseDeterministicTime(cleanedTranscriptText, nowMs, tz);
+      const explicitRelMin =
+        detTime.relativeMinutes !== null && detTime.relativeMinutes >= 1 && detTime.relativeMinutes < 30
+          ? detTime.relativeMinutes
+          : undefined;
+
+      const rawItems = (Array.isArray(parsed.items) ? parsed.items : [])
         .slice(0, 8)
-        .filter((it) => typeof it.title === 'string' && it.title.trim().length > 0)
-        .map((it, idx) =>
-          normalizeCandidateItem(it, {
-            prefix: 'dot_ai',
-            nowMs,
-            idx,
-            defaultDestination: 'brain_dump',
-            explicitFreqMin,
-            explicitRelMin,
-            defaultExplanation: 'Cleaned & classified by Dot',
-          })
-        );
+        .filter((it) => typeof it.title === 'string' && it.title.trim().length > 0);
+
+      const items = rawItems.map((it, idx) => {
+        const isSingleOrFirst = idx === 0;
+        const detForItem = isSingleOrFirst && rawItems.length === 1 ? detTime : parseDeterministicTime(String(it.title || ''), nowMs, tz);
+        const normalized = normalizeCandidateItem(it, {
+          prefix: 'dot_ai',
+          nowMs,
+          idx,
+          defaultDestination: hasExplicitReminderIntent(repairedPre) ? 'today' : 'brain_dump',
+          explicitFreqMin,
+          explicitRelMin,
+          deterministicDueAtMs: detForItem.dueAtMs,
+          deterministicHasDeadline: detForItem.hasDeadlineCue,
+          tz,
+          defaultExplanation: 'Cleaned & classified by Grow AI',
+        });
+
+        const itemLooksLikeReminder =
+          normalized.classification === 'reminder' ||
+          hasExplicitReminderIntent(repairedPre) ||
+          hasExplicitReminderIntent(String(it.title || ''));
+        if (
+          itemLooksLikeReminder &&
+          !normalized.hasExplicitDateTime &&
+          detForItem.dueAtMs === null &&
+          !/\b(anytime\s+today|anytime)\b/i.test(repairedPre)
+        ) {
+          normalized.destination = normalized.destination === 'week' || normalized.destination === 'month' ? normalized.destination : 'today';
+          normalized.classification = 'reminder';
+          normalized.brainDumpCategory = undefined;
+          normalized.todayMode = normalized.destination === 'today' ? 'anytime' : undefined;
+          normalized.needsTimeClarification = true;
+          normalized.uncertainReason = 'Pick a reminder time or keep anytime today';
+        }
+        return normalized;
+      });
 
       if (items.length === 0) {
-        res.status(502).json({ error: 'Dot could not extract any items.' });
+        res.status(502).json({ error: 'Grow AI could not extract any items.' });
         return;
       }
 
+      const missingTimeItem = items.find((it) => it.needsTimeClarification);
       const clarificationQuestion =
         typeof parsed.clarificationQuestion === 'string' && parsed.clarificationQuestion.trim()
           ? parsed.clarificationQuestion.trim().slice(0, 200)
+          : missingTimeItem
+          ? `When should I remind you about "${missingTimeItem.title}"?`
           : undefined;
       const suggestedOptions = Array.isArray(parsed.suggestedOptions)
         ? parsed.suggestedOptions
@@ -1144,6 +1230,8 @@ export function createApp(options?: CreateAppOptions) {
       const dotNote =
         typeof parsed.dotNote === 'string' && parsed.dotNote.trim()
           ? parsed.dotNote.trim().slice(0, 140)
+          : missingTimeItem
+          ? 'Pick a time or choose anytime today'
           : clarificationQuestion
           ? 'I picked the most likely reading — please confirm'
           : 'I organized this for your review';
@@ -1158,7 +1246,7 @@ export function createApp(options?: CreateAppOptions) {
         source: 'gemini',
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Dot AI request failed';
+      const message = err instanceof Error ? err.message : 'Grow AI request failed';
       if (message.includes('429') || message.includes('RESOURCE_EXHAUSTED') || message.includes('quota')) {
         res.json({ fallback: true, source: 'rule' });
         return;
@@ -1430,7 +1518,7 @@ export function createApp(options?: CreateAppOptions) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
       res.status(503).json({
-        error: 'Ask Dot AI service is not configured right now.',
+        error: 'Ask Grow AI service is not configured right now.',
         retryable: true,
       });
       return;
@@ -1444,7 +1532,7 @@ export function createApp(options?: CreateAppOptions) {
         : 'Be warm, encouraging, calm, and deeply supportive like a thoughtful personal companion.';
 
     const systemInstruction = [
-      `You are Dot, ${firstName || 'the user'}'s personal assistant inside the Companion planner app.`,
+      `You are Grow AI, ${firstName || 'the user'}'s personal assistant inside the Companion planner app.`,
       toneInstructions,
       pronouns ? `User pronouns: ${pronouns}.` : '',
       dailyFocus ? `User's main daily focus/goals: ${dailyFocus}.` : '',
@@ -1546,19 +1634,32 @@ export function createApp(options?: CreateAppOptions) {
 
       const baseNowParsed = Date.parse(nowIso);
       const nowMs = Number.isFinite(baseNowParsed) ? baseNowParsed : Date.now();
+      const chatTzOffset = Number(req.body?.timezoneOffsetMinutes ?? 0);
+      const chatIanaTz =
+        typeof req.body?.ianaTimeZone === 'string' && req.body.ianaTimeZone.trim()
+          ? req.body.ianaTimeZone.trim().slice(0, 80)
+          : undefined;
+      const chatTz: TimeZoneOptions = {
+        timezoneOffsetMinutes: Number.isFinite(chatTzOffset) ? chatTzOffset : 0,
+        ianaTimeZone: chatIanaTz,
+      };
       const proposedActions = Array.isArray(parsed.proposedActions)
         ? parsed.proposedActions
             .slice(0, 8)
             .filter((it) => typeof it.title === 'string' && it.title.trim().length > 0)
-            .map((it, idx) =>
-              normalizeCandidateItem(it, {
+            .map((it, idx) => {
+              const det = parseDeterministicTime(String(it.title || ''), nowMs, chatTz);
+              return normalizeCandidateItem(it, {
                 prefix: 'dot_chat',
                 nowMs,
                 idx,
                 defaultDestination: 'today',
-                defaultExplanation: 'Proposed by Dot in conversation',
-              })
-            )
+                deterministicDueAtMs: det.dueAtMs,
+                deterministicHasDeadline: det.hasDeadlineCue,
+                tz: chatTz,
+                defaultExplanation: 'Proposed by Grow AI in conversation',
+              });
+            })
         : undefined;
 
       const hasUncertainty = Boolean(proposedActions?.some((p) => Boolean(p.uncertainReason)));
@@ -1588,7 +1689,7 @@ export function createApp(options?: CreateAppOptions) {
       });
     } catch {
       res.status(502).json({
-        error: 'Temporary issue reaching Dot AI.',
+        error: 'Temporary issue reaching Grow AI.',
         retryable: true,
       });
     }
@@ -1614,6 +1715,15 @@ export function createApp(options?: CreateAppOptions) {
         : 'the user';
     const nowIso = typeof req.body?.nowIso === 'string' ? req.body.nowIso : new Date().toISOString();
     const localTimeString = typeof req.body?.localTimeString === 'string' ? req.body.localTimeString : nowIso;
+    const timezoneOffsetMinutes = Number(req.body?.timezoneOffsetMinutes ?? 0);
+    const ianaTimeZone =
+      typeof req.body?.ianaTimeZone === 'string' && req.body.ianaTimeZone.trim()
+        ? req.body.ianaTimeZone.trim().slice(0, 80)
+        : undefined;
+    const tz: TimeZoneOptions = {
+      timezoneOffsetMinutes: Number.isFinite(timezoneOffsetMinutes) ? timezoneOffsetMinutes : 0,
+      ianaTimeZone,
+    };
 
     if (!imageBase64 || imageBase64.length > 8 * 1024 * 1024) {
       res.status(400).json({ error: 'Please select a valid photo under 8 MB.' });
@@ -1649,19 +1759,20 @@ export function createApp(options?: CreateAppOptions) {
                 },
               },
               {
-                text: `Current time: ${localTimeString} (${nowIso}). Read all handwritten or printed notes, screenshots, tasks, reminders, events, projects, ideas, and important info in this image for ${userName}. Default destination for undated notes: ${defaultDestination}.`,
+                text: `User local time: ${localTimeString} (ISO: ${nowIso}, IANA: ${ianaTimeZone || 'unknown'}, UTC offset minutes: ${timezoneOffsetMinutes}). Read all handwritten or printed notes, screenshots, checklists, tasks, reminders, events, projects, ideas, and important info in this image for ${userName}. Split every separate task, bullet, or scheduled line into its own item and preserve any written dates and exact times. Default destination for undated notes: ${defaultDestination}.`,
               },
             ],
           },
         ],
         config: {
           systemInstruction: [
-            `You are Dot, ${userName}'s personal assistant. Perform careful OCR and semantic reading on the uploaded image (handwritten notebook, sticky note, printed document, flyer, or screenshot).`,
-            '1. summary: Accurate plain-English transcription/summary preserving original meaning.',
-            '2. dotNote: Short friendly 1-line note from Dot (e.g. "I read 3 notes from your photo for review").',
-            '3. items: Extract 1 to 10 concrete independent items. Classify each accurately as "task", "scheduled_activity", "reminder", "routine", "project", "idea", "personal_note", or "important_info".',
-            '4. STRICT NO-FABRICATION RULE: Extract dates/times/deadlines ONLY when visibly written in the image (set hasExplicitDateTime=true). NEVER invent missing dates or times—if no date is shown, set hasExplicitDateTime=false and prefer destination="brain_dump" (or defaultDestination).',
-            '5. If handwriting or a date is hard to read, note it briefly in uncertainReason so the user reviews before saving.',
+            `You are Grow AI, ${userName}'s personal assistant. Perform careful OCR and semantic reading on the uploaded image (handwritten notebook, sticky note, printed document, calendar/schedule, flyer, or screenshot).`,
+            '1. summary: Accurate plain-English transcription/summary preserving all lines, tasks, dates, times, and original meaning.',
+            '2. dotNote: Short friendly 1-line note summarizing what was found (e.g. "I pulled out 3 items with times from your photo").',
+            '3. items: Extract 1 to 10 concrete independent items — NEVER lump separate checklist lines or multiple timed tasks into a single item. Classify each accurately as "task", "scheduled_activity", "reminder", "routine", "project", "idea", "personal_note", or "important_info". Keep the relevant date/time wording cleanly on the item or in notes when helpful.',
+            '4. EXACT TIMES IN USER TIMEZONE: When a date, day ("tomorrow", "Friday"), or clock time ("2:30 PM", "at 5pm") is written for an item, set hasExplicitDateTime=true, destination="today" (or "week"/"month" if it fits), todayMode="before_time", and set dueAtIso to the exact local timestamp (including timezone offset).',
+            '5. STRICT NO-FABRICATION RULE: NEVER invent missing dates or times—if no date/time is written on an item, set hasExplicitDateTime=false, todayMode="anytime", and prefer destination="brain_dump" (or defaultDestination). If the note explicitly says "remind" / "reminder" with no time, classify as "reminder" and set destination="today".',
+            '6. If handwriting or a date is hard to read, note it briefly in uncertainReason so the user reviews before saving.',
           ].join('\n'),
           responseMimeType: 'application/json',
           responseSchema: {
@@ -1688,20 +1799,56 @@ export function createApp(options?: CreateAppOptions) {
           })
         : {};
 
-      const nowMs = Date.now();
+      const baseNowParsed = Date.parse(nowIso);
+      const nowMs = Number.isFinite(baseNowParsed) ? baseNowParsed : Date.now();
       const items = (Array.isArray(parsed.items) ? parsed.items : [])
         .slice(0, 10)
         .filter((it) => typeof it.title === 'string' && it.title.trim().length > 0)
-        .map((it, idx) =>
-          normalizeCandidateItem(it, {
+        .map((it, idx) => {
+          const itemSourceText = repairSpeechTimeArtifacts(
+            `${String(it.title || '')} ${String(it.notes || '')}`.trim()
+          ).text;
+          const detForItem = parseDeterministicTime(itemSourceText, nowMs, tz);
+          const relMin =
+            detForItem.relativeMinutes !== null &&
+            detForItem.relativeMinutes >= 1 &&
+            detForItem.relativeMinutes < 30
+              ? detForItem.relativeMinutes
+              : undefined;
+          const normalized = normalizeCandidateItem(it, {
             prefix: 'dot_img',
             nowMs,
             idx,
             defaultDestination,
+            explicitRelMin: relMin,
+            deterministicDueAtMs: detForItem.dueAtMs,
+            deterministicHasDeadline: detForItem.hasDeadlineCue,
+            tz,
             defaultReminderMode: 'daily_until_done',
             defaultExplanation: 'Extracted from your uploaded photo',
-          })
-        );
+          });
+          const itemLooksLikeReminder =
+            normalized.classification === 'reminder' ||
+            hasExplicitReminderIntent(itemSourceText);
+          if (
+            itemLooksLikeReminder &&
+            !normalized.hasExplicitDateTime &&
+            detForItem.dueAtMs === null &&
+            !/\b(anytime\s+today|anytime)\b/i.test(itemSourceText)
+          ) {
+            normalized.destination =
+              normalized.destination === 'week' || normalized.destination === 'month'
+                ? normalized.destination
+                : 'today';
+            normalized.classification = 'reminder';
+            normalized.brainDumpCategory = undefined;
+            normalized.todayMode = normalized.destination === 'today' ? 'anytime' : undefined;
+            normalized.needsTimeClarification = true;
+            normalized.uncertainReason =
+              normalized.uncertainReason || 'Pick a reminder time or keep anytime today';
+          }
+          return normalized;
+        });
 
       const summary =
         typeof parsed.summary === 'string' && parsed.summary.trim()
@@ -1732,9 +1879,15 @@ export function createApp(options?: CreateAppOptions) {
                   nowMs,
                   idx: 0,
                   defaultDestination,
+                  tz,
                 }
               ),
             ];
+
+      const missingTimeItem = finalItems.find((it) => it.needsTimeClarification);
+      const clarificationQuestion = missingTimeItem
+        ? `When should I remind you about "${missingTimeItem.title}"?`
+        : undefined;
 
       res.json({
         rawTranscript: 'Photo upload',
@@ -1743,6 +1896,7 @@ export function createApp(options?: CreateAppOptions) {
           typeof parsed.dotNote === 'string' && parsed.dotNote.trim()
             ? parsed.dotNote.trim().slice(0, 140)
             : `I read ${finalItems.length} ${finalItems.length === 1 ? 'note' : 'notes'} from your photo`,
+        clarificationQuestion,
         items: finalItems,
         source: 'gemini',
       });

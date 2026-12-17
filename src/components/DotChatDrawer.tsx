@@ -184,7 +184,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Ask Dot assistant"
+      aria-label="Ask Grow AI assistant"
       data-testid="dot-chat-drawer"
       className="fixed inset-0 z-50 bg-slate-900/50 dark:bg-black/70 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
     >
@@ -199,16 +199,16 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Ask Dot</h2>
+                <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Ask Grow AI</h2>
                 <span className="rounded-full bg-[#E3EDFF] dark:bg-[#1E325C] text-[#1D4ED8] dark:text-[#93C5FD] px-2.5 py-0.5 text-[11px] font-black">
                   {toneLabel}
                 </span>
               </div>
               <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
                 {isThinking
-                  ? 'Dot is thinking...'
+                  ? 'Grow AI is thinking...'
                   : playback.status === 'playing'
-                  ? 'Dot is speaking...'
+                  ? 'Grow AI is speaking...'
                   : firstName
                   ? `Personal AI assistant for ${firstName}`
                   : 'Ask anything, speak, or upload a page'}
@@ -229,7 +229,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 onToggleMute();
               }}
               data-testid="chat-mute-toggle"
-              aria-label={dotVoiceMuted ? 'Unmute Dot voice' : 'Mute Dot voice'}
+              aria-label={dotVoiceMuted ? 'Unmute Grow AI voice' : 'Mute Grow AI voice'}
               aria-pressed={!dotVoiceMuted}
               className={`min-h-[44px] min-w-[44px] px-2.5 rounded-[14px] border-2 flex items-center justify-center gap-1 text-xs font-black transition ${
                 dotVoiceMuted
@@ -267,7 +267,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 stopDotSpeaking();
                 onClose();
               }}
-              aria-label="Close Ask Dot chat"
+              aria-label="Close Ask Grow AI chat"
               className="min-h-[44px] min-w-[44px] rounded-[14px] border-2 border-[#DCE6F8] dark:border-[#243558] bg-white dark:bg-[#192642] text-slate-700 dark:text-slate-200 hover:text-[#1D4ED8] dark:hover:text-[#93C5FD] flex items-center justify-center transition"
             >
               <X className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
@@ -344,7 +344,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                             msg.isError ? 'text-[#C2410C] dark:text-[#FDBA74]' : 'text-[#1D4ED8] dark:text-[#93C5FD]'
                           }`}
                         >
-                          Dot
+                          Grow AI
                         </p>
 
                         {!msg.isError && (
@@ -355,7 +355,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                             aria-label={
                               isThisMsgPlaying
                                 ? 'Stop speaking message'
-                                : 'Play Dot reply aloud'
+                                : 'Play Grow AI reply aloud'
                             }
                             className={`min-w-[36px] min-h-[36px] -my-1.5 -mr-1.5 px-2 rounded-xl flex items-center justify-center gap-1 text-[11px] font-black transition ${
                               isThisMsgPlaying
@@ -612,7 +612,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
             <div className="flex justify-start">
               <div className="rounded-[18px] bg-white dark:bg-[#131D33] border-2 border-[#DCE6F8] dark:border-[#243558] px-4 py-3 flex items-center gap-2.5 text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD]">
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Dot is thinking...</span>
+                <span>Grow AI is thinking...</span>
               </div>
             </div>
           )}
@@ -720,7 +720,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                   playUiSound('tap');
                   fileInputRef.current?.click();
                 }}
-                aria-label="Upload photo to Ask Dot"
+                aria-label="Upload photo to Ask Grow AI"
                 className="chunky-btn chunky-btn-soft min-w-[46px] min-h-[46px] flex items-center justify-center shrink-0"
               >
                 <Camera className="w-5 h-5 text-[#1D4ED8] dark:text-[#93C5FD]" strokeWidth={2.2} aria-hidden="true" />
@@ -735,7 +735,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                   playUiSound('micStart');
                   void recorder.startRecording();
                 }}
-                aria-label="Speak to Ask Dot"
+                aria-label="Speak to Ask Grow AI"
                 className="chunky-btn chunky-btn-soft min-w-[46px] min-h-[46px] flex items-center justify-center shrink-0 disabled:opacity-50"
               >
                 <Mic className="w-5 h-5 text-[#1D4ED8] dark:text-[#93C5FD]" strokeWidth={2.2} aria-hidden="true" />
@@ -754,8 +754,8 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                   }
                 }}
                 data-testid="chat-composer-input"
-                placeholder="Ask Dot or tap mic to speak..."
-                aria-label="Ask Dot message"
+                placeholder="Ask Grow AI or tap mic to speak..."
+                aria-label="Ask Grow AI message"
                 className="companion-input flex-1 min-w-0 min-h-[46px] max-h-28 resize-none px-3.5 py-2.5 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
 
@@ -763,7 +763,7 @@ export const DotChatDrawer: React.FC<DotChatDrawerProps> = ({
                 type="submit"
                 disabled={isThinking || (!inputText.trim() && !attachedImage)}
                 data-testid="chat-send-btn"
-                aria-label="Send message to Dot"
+                aria-label="Send message to Grow AI"
                 className="chunky-btn chunky-btn-primary min-w-[48px] min-h-[46px] px-3.5 flex items-center justify-center shrink-0 disabled:opacity-50"
               >
                 <Send className="w-4 h-4" strokeWidth={2.2} aria-hidden="true" />

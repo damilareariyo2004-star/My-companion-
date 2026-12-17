@@ -139,10 +139,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   const stepHeading =
     step === 1
-      ? 'Meet Dot'
+      ? 'Meet Grow AI'
       : step === 2
       ? 'What do you want to focus on?'
-      : "Choose Dot's voice & vibe";
+      : "Choose Grow AI's voice & vibe";
 
   const previewButtonLabel =
     playbackStatus === 'playing'
@@ -197,7 +197,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               className="chunky-card p-6 space-y-5"
             >
               <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-                Hey there — I&apos;m <strong className="text-[#1D4ED8] dark:text-[#93C5FD]">Dot</strong>, your personal assistant. What should I call you?
+                Hey there — I&apos;m <strong className="text-[#1D4ED8] dark:text-[#93C5FD]">Grow AI</strong>, your personal assistant. What should I call you?
               </p>
 
               <div className="space-y-1.5">
@@ -273,7 +273,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               className="chunky-card p-6 space-y-5"
             >
               <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
-                Pick as many as you like{preferredName.trim() ? `, ${preferredName.trim().split(/\s+/)[0]}` : ''}. Dot will tailor suggestions around them.
+                Pick as many as you like{preferredName.trim() ? `, ${preferredName.trim().split(/\s+/)[0]}` : ''}. Grow AI will tailor suggestions around them.
               </p>
 
               <div className="grid grid-cols-2 gap-2.5" data-testid="onboarding-focus-grid">
@@ -388,7 +388,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   }}
                   className="chunky-btn chunky-btn-primary flex-1 min-h-[50px] text-base font-black inline-flex items-center justify-center gap-2"
                 >
-                  <span>Next: Dot&apos;s Voice</span>
+                  <span>Next: Grow AI&apos;s Voice</span>
                   <ArrowRight className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />
                 </button>
               </div>
@@ -408,7 +408,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
-                    Dot&apos;s Voice
+                    Grow AI&apos;s Voice
                   </span>
                   <button
                     type="button"
@@ -473,7 +473,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
               <div className="space-y-2.5">
                 <span className="block text-xs font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD]">
-                  Dot&apos;s Vibe
+                  Grow AI&apos;s Vibe
                 </span>
                 <div className="space-y-2">
                   {TONE_OPTIONS.map((t) => {

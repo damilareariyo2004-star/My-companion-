@@ -382,7 +382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* SECTION 0: PERSONALIZATION & DOT'S VOICE */}
       <div data-testid="settings-personalization-section" className="space-y-2.5">
         <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#1D4ED8] dark:text-[#93C5FD] px-1">
-          Personalization &amp; Dot’s Voice
+          Personalization &amp; Grow AI’s Voice
         </p>
 
         <div className="chunky-card p-5 space-y-4">
@@ -393,10 +393,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <div className="min-w-0">
                 <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
-                  Your profile for Dot
+                  Your profile for Grow AI
                 </h2>
                 <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                  How Dot addresses you, remembers your goals, and speaks aloud
+                  How Grow AI addresses you, remembers your goals, and speaks aloud
                 </p>
               </div>
             </div>
@@ -430,7 +430,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setTimeout(() => setProfileSavedNote(false), 2000);
                   }
                 }}
-                placeholder={user?.displayName?.split(/\s+/)[0] || 'What should Dot call you?'}
+                placeholder={user?.displayName?.split(/\s+/)[0] || 'What should Grow AI call you?'}
                 className="companion-input w-full min-h-[44px] px-3.5 py-2 text-sm font-bold placeholder:text-slate-500 dark:placeholder:text-slate-400"
               />
             </div>
@@ -496,7 +496,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="pt-3 border-t border-[#DCE6F8] dark:border-[#243558] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                  Dot’s voice
+                  Grow AI’s voice
                 </span>
                 <button
                   type="button"
@@ -555,7 +555,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="space-y-1.5">
                 <span className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                  Dot’s tone
+                  Grow AI’s tone
                 </span>
                 <div className="grid grid-cols-3 gap-2">
                   {DOT_TONE_OPTIONS.map((t) => {
@@ -585,21 +585,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3 pt-1">
                 <div>
                   <p className="text-sm font-black text-slate-900 dark:text-slate-100">
-                    Mute Dot’s spoken replies
+                    Mute Grow AI’s spoken replies
                   </p>
                   <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                     {preferences.dotVoiceMuted
-                      ? 'Dot replies silently in text'
-                      : 'Dot speaks warm replies & confirmations aloud'}
+                      ? 'Grow AI replies silently in text'
+                      : 'Grow AI speaks warm replies & confirmations aloud'}
                   </p>
                 </div>
                 <ToggleSwitch
                   checked={Boolean(preferences.dotVoiceMuted)}
-                  label="Mute Dot spoken replies"
+                  label="Mute Grow AI spoken replies"
                   testId="settings-voice-mute-switch"
                   onChange={(next) => {
                     playSound('pop');
-                    if (next) stopDotSpeaking();
+                    if (next) {
+                      stopDotSpeaking();
+                    } else {
+                      primeDotAudioPlayer();
+                    }
                     onUpdatePlannerSettings({ dotVoiceMuted: next });
                   }}
                 />
@@ -1125,7 +1129,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <Sparkles className="w-5 h-5" strokeWidth={2.2} aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">Dot AI plan helper</p>
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">Grow AI plan helper</p>
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {aiStatus.connected
                       ? 'Gemini parses long voice notes and suggests scopes & reminders.'
@@ -1147,7 +1151,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {aiStatus.connected === false && (
               <p className="companion-subcard px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
-                To connect Dot AI, add <code className="font-black text-[#1D4ED8] dark:text-[#93C5FD]">GEMINI_API_KEY</code>{' '}
+                To connect Grow AI, add <code className="font-black text-[#1D4ED8] dark:text-[#93C5FD]">GEMINI_API_KEY</code>{' '}
                 in <strong className="text-slate-900 dark:text-slate-100">{aiStatus.whereToAdd ?? 'AI Studio → Settings → Secrets'}</strong>{' '}
                 (or <code className="font-black text-[#1D4ED8] dark:text-[#93C5FD]">.env</code> locally).
               </p>
@@ -1163,7 +1167,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <p className="text-sm font-black text-slate-900 dark:text-slate-100">Include gratitude notes in AI</p>
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {aiAllowGratitude
-                    ? 'Allowed if you ever summarize your week with Dot AI.'
+                    ? 'Allowed if you ever summarize your week with Grow AI.'
                     : 'Off by default — gratitude reflections never leave your phone for AI.'}
                 </p>
               </div>

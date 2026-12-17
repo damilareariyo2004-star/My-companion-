@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildCaptureDraftSpokenText,
   classifyCaptureIntentOffline,
   classifyDotChatFailure,
   cleanSpokenDictationOffline,
@@ -8,9 +9,15 @@ import {
   formatPersonalizedConfirmation,
   interpretCaptureOffline,
   parseCaptureOffline,
+  parsePhotoSummaryItemsOffline,
+  refinePhotoCandidateItems,
   splitRambleOffline,
 } from './captureParser';
-import { buildDotVoicePreviewLine } from '../services/dotVoice';
+import {
+  buildDotVoicePreviewLine,
+  isRawPcmMimeType,
+  wrapPcmBytesAsWav,
+} from '../services/dotVoice';
 import { computeScaledDimensions, isSupportedImageFile } from './imageCompress';
 
 const BASE_NOW = new Date(2026, 10, 24, 12, 30, 0, 0).getTime(); // Nov 24, 2026 12:30 PM
@@ -195,14 +202,14 @@ test('distinguishes online API errors from true offline state in Ask Dot chat', 
   assert.ok(offlineErr.content.includes('offline'));
 });
 
-test('builds personalized Dot voice preview greeting', () => {
+test('builds personalized Grow AI voice preview greeting', () => {
   assert.equal(
     buildDotVoicePreviewLine('Jimmy Okoro'),
-    "Hey Jimmy, I'm Dot. Ready to make today feel calm and clear?"
+    "Hey Jimmy, I'm Grow AI. Ready to make today feel calm and clear?"
   );
   assert.equal(
     buildDotVoicePreviewLine(),
-    "Hey there, I'm Dot. Ready to make today feel calm and clear?"
+    "Hey there, I'm Grow AI. Ready to make today feel calm and clear?"
   );
 });
 
@@ -213,5 +220,128 @@ test('imageCompress helpers validate image types and scale large dimensions prop
 
   assert.deepEqual(computeScaledDimensions(2800, 1400, 1400), { width: 1400, height: 700 });
   assert.deepEqual(computeScaledDimensions(800, 600, 1400), { width: 800, height: 600 });
+});
+
+test('repairs speech-to-text "three minute tired ahead" and parses 3-minute reminders deterministically', async () => {
+  const { repairSpeechTimeArtifacts, parseDeterministicTime } = await import('./timeParser');
+
+  const rep1 = repairSpeechTimeArtifacts('set a reminder for three minute tired ahead');
+  assert.equal(rep1.text, 'set a reminder in 3 minutes');
+
+  const rep2 = repairSpeechTimeArtifacts('I feel tired right now');
+  assert.equal(rep2.text, 'I feel tired right now');
+
+  const draft = interpretCaptureOffline('set a reminder for three minute tired ahead', BASE_NOW);
+  assert.equal(draft.cleanedTranscript, 'Reminder in 3 minutes');
+  assert.equal(draft.items[0].destination, 'today');
+  assert.equal(draft.items[0].classification, 'reminder');
+  assert.equal(draft.items[0].todayMode, 'before_time');
+  assert.equal(draft.items[0].triggerMode, 'exact');
+  assert.equal(draft.items[0].repeatFrequencyMinutes, 3);
+  assert.equal(draft.items[0].hasExplicitDateTime, true);
+  assert.equal(draft.items[0].dueAtMs, BASE_NOW + 3 * 60_000);
+
+  const exactAhead = parseCaptureOffline('set a reminder for 3 minutes ahead to drink water', BASE_NOW);
+  assert.equal(exactAhead.dueAtMs, BASE_NOW + 3 * 60_000);
+  assert.equal(exactAhead.title, 'Drink water');
+  assert.equal(exactAhead.todayMode, 'before_time');
+  assert.equal(exactAhead.repeatFrequencyMinutes, 3);
+
+  // Device timezone offset test (e.g. UTC+1 -> timezoneOffsetMinutes = -60)
+  const utcNow = Date.UTC(2026, 10, 24, 15, 0, 0); // 16:00 in UTC+1
+  const at440 = parseDeterministicTime('call Alex at 4:40', utcNow, { timezoneOffsetMinutes: -60 });
+  assert.equal(at440.dueAtMs, Date.UTC(2026, 10, 24, 15, 40, 0)); // 16:40 UTC+1 === 15:40 UTC
+});
+
+test('asks for a time when a reminder has no time instead of saving as personal_note anytime today', () => {
+  const draft = interpretCaptureOffline('set a reminder to call Mom', BASE_NOW);
+  assert.equal(draft.items.length, 1);
+  assert.equal(draft.items[0].destination, 'today');
+  assert.equal(draft.items[0].classification, 'reminder');
+  assert.equal(draft.items[0].hasExplicitDateTime, false);
+  assert.equal(draft.items[0].needsTimeClarification, true);
+  assert.ok(draft.clarificationQuestion?.includes('When should I remind you about'));
+});
+
+test('wraps raw PCM Gemini TTS audio into valid RIFF WAV headers and builds spoken capture prompts', () => {
+  assert.equal(isRawPcmMimeType('audio/L16;codec=pcm;rate=24000'), true);
+  assert.equal(isRawPcmMimeType('audio/pcm;rate=16000'), true);
+  assert.equal(isRawPcmMimeType('audio/wav'), false);
+
+  const pcm = new Uint8Array([1, 2, 3, 4]);
+  const wav = wrapPcmBytesAsWav(pcm, 'audio/L16;codec=pcm;rate=24000');
+  assert.equal(wav.byteLength, 48);
+  assert.equal(String.fromCharCode(wav[0], wav[1], wav[2], wav[3]), 'RIFF');
+  assert.equal(String.fromCharCode(wav[8], wav[9], wav[10], wav[11]), 'WAVE');
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  assert.equal(view.getUint32(24, true), 24000);
+  assert.equal(view.getUint32(40, true), 4);
+
+  const timedDraft = interpretCaptureOffline('remind me in 3 minutes to stretch', BASE_NOW);
+  const spokenTimed = buildCaptureDraftSpokenText(timedDraft, BASE_NOW);
+  assert.ok(spokenTimed.includes('Stretch'));
+  assert.ok(spokenTimed.includes('12:33 PM'));
+
+  const clarificationDraft = interpretCaptureOffline('set a reminder to call Mom', BASE_NOW);
+  assert.equal(
+    buildCaptureDraftSpokenText(clarificationDraft, BASE_NOW),
+    clarificationDraft.clarificationQuestion
+  );
+});
+
+test('extracts separate photo-note items with exact times in device timezone and preserves undated notes', () => {
+  const photoText = [
+    '- Call dentist at 4:40 PM',
+    '- Submit slides tomorrow at 9:00 AM',
+    '- Buy watercolor sketchpad',
+    '- Set a reminder to email Sarah',
+  ].join('\n');
+
+  const items = parsePhotoSummaryItemsOffline(photoText, BASE_NOW, 'today');
+  assert.equal(items.length, 4);
+
+  assert.equal(items[0].destination, 'today');
+  assert.equal(items[0].todayMode, 'before_time');
+  assert.equal(items[0].hasExplicitDateTime, true);
+  assert.equal(items[0].dueAtMs, new Date(2026, 10, 24, 16, 40, 0, 0).getTime());
+
+  assert.equal(items[1].destination, 'today');
+  assert.equal(items[1].todayMode, 'before_time');
+  assert.equal(items[1].hasExplicitDateTime, true);
+  assert.equal(items[1].dueAtMs, new Date(2026, 10, 25, 9, 0, 0, 0).getTime());
+
+  // Undated photo task keeps no invented time
+  assert.equal(items[2].hasExplicitDateTime, false);
+  assert.equal(items[2].todayMode, 'anytime');
+
+  // Reminder on photo without time triggers clarification
+  assert.equal(items[3].classification, 'reminder');
+  assert.equal(items[3].needsTimeClarification, true);
+
+  // refinePhotoCandidateItems upgrades unparsed AI-returned items deterministically
+  const refined = refinePhotoCandidateItems(
+    [
+      {
+        tempId: 'img_0',
+        destination: 'brain_dump',
+        classification: 'personal_note',
+        brainDumpCategory: 'unsorted',
+        title: 'Pick up meds at 5:15 PM',
+        itemType: 'one_off',
+        recurrence: 'none',
+        reminderMode: 'daily_until_done',
+        dueAtMs: BASE_NOW + 3_600_000,
+        dueAtIso: new Date(BASE_NOW + 3_600_000).toISOString(),
+        hasExplicitDateTime: false,
+        isVital: false,
+        selected: true,
+      },
+    ],
+    BASE_NOW
+  );
+  assert.equal(refined[0].destination, 'today');
+  assert.equal(refined[0].todayMode, 'before_time');
+  assert.equal(refined[0].hasExplicitDateTime, true);
+  assert.equal(refined[0].dueAtMs, new Date(2026, 10, 24, 17, 15, 0, 0).getTime());
 });
 

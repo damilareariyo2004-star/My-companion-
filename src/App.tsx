@@ -57,7 +57,12 @@ import {
   startAlarmLoop,
   stopAlarmLoop,
 } from './services/soundEngine';
-import { primeDotAudioPlayer, speakAsDot, stopDotSpeaking } from './services/dotVoice';
+import {
+  initDotVoice,
+  primeDotAudioPlayer,
+  speakAsDot,
+  stopDotSpeaking,
+} from './services/dotVoice';
 import {
   buildEmptyState,
   createSafeId,
@@ -93,13 +98,16 @@ import type {
   WeekGoalItem,
 } from './types/companion';
 import {
+  buildCaptureDraftSpokenText,
   classifyCaptureIntentOffline,
   classifyDotChatFailure,
   formatExactTime,
   formatPersonalizedConfirmation,
   interpretCaptureOffline,
   parseCaptureOffline,
+  refinePhotoCandidateItems,
 } from './utils/captureParser';
+import { parseDeterministicTime } from './utils/timeParser';
 import { compressImageFile, type CompressedImageResult } from './utils/imageCompress';
 import {
   ROUTINE_COLORS,
@@ -227,6 +235,7 @@ export default function App() {
 
   useEffect(() => {
     ensureAudioAutoUnlock();
+    initDotVoice();
   }, []);
 
   const handleSplashDone = useCallback(() => {
@@ -1423,8 +1432,17 @@ export default function App() {
           const effTodayMode = scope === 'today' ? draft.todayMode ?? 'anytime' : undefined;
           const effFreqMin =
             effTodayMode === 'before_time'
-              ? Math.max(5, Math.min(1440, draft.repeatFrequencyMinutes ?? 30))
+              ? Math.max(1, Math.min(1440, draft.repeatFrequencyMinutes ?? 30))
               : undefined;
+          const effTriggerAtMs =
+            typeof draft.triggerAtMs === 'number' && Number.isFinite(draft.triggerAtMs)
+              ? draft.triggerAtMs
+              : dueAtMs;
+          const effDeadlineAtMs =
+            typeof draft.deadlineAtMs === 'number' && Number.isFinite(draft.deadlineAtMs)
+              ? draft.deadlineAtMs
+              : dueAtMs;
+          const effTriggerMode = draft.triggerMode ?? 'exact';
           const effLeadList =
             draft.itemType === 'plan_ahead'
               ? Array.isArray(draft.leadTimesDays) && draft.leadTimesDays.length > 0
@@ -1439,6 +1457,9 @@ export default function App() {
             title: draft.title.trim().slice(0, 200),
             dueAtMs,
             dueAtIso: new Date(dueAtMs).toISOString(),
+            triggerAtMs: effTriggerAtMs,
+            deadlineAtMs: effDeadlineAtMs,
+            triggerMode: effTriggerMode,
             status: 'pending',
             source,
             isVital: Boolean(draft.isVital),
@@ -1620,6 +1641,7 @@ export default function App() {
             nowIso: new Date(now).toISOString(),
             localTimeString: new Date(now).toString(),
             timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+            ianaTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             context: {
               preferredName: prefs.preferredName || user?.displayName || '',
               pronouns: prefs.pronouns || '',
@@ -1978,7 +2000,7 @@ export default function App() {
         void deleteChatMessageInCloud(user.uid, msgId).catch(() => {});
       }
     }
-    showToast('Ask Dot chat cleared.');
+    showToast('Ask Grow AI chat cleared.');
   }, [isOnline, user, showToast]);
 
   const handlePickImageFile = useCallback(
@@ -1996,6 +2018,10 @@ export default function App() {
       setIsAnalyzingImage(true);
       const now = Date.now();
       const targetContext = pendingImageDefaultDest === 'brain_dump' ? 'brain_dump' : 'home';
+      const tz = {
+        timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        ianaTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      };
       let nextDraft: DotDraftState | null = null;
 
       if (isOnline) {
@@ -2013,6 +2039,8 @@ export default function App() {
               userName: stateRef.current.preferences.preferredName || user?.displayName || '',
               nowIso: new Date(now).toISOString(),
               localTimeString: new Date(now).toString(),
+              timezoneOffsetMinutes: tz.timezoneOffsetMinutes,
+              ianaTimeZone: tz.ianaTimeZone,
             }),
           });
           if (resp.ok) {
@@ -2020,15 +2048,29 @@ export default function App() {
               rawTranscript?: string;
               cleanedTranscript?: string;
               dotNote?: string;
+              clarificationQuestion?: string;
               items?: DotCandidateItem[];
               fallback?: boolean;
             };
             if (!data.fallback && Array.isArray(data.items) && data.items.length > 0) {
+              const refinedItems = refinePhotoCandidateItems(data.items, now, tz);
+              const missingTimeItem = refinedItems.find((it) => it.needsTimeClarification);
+              const clarificationQuestion =
+                typeof data.clarificationQuestion === 'string' && data.clarificationQuestion.trim()
+                  ? data.clarificationQuestion.trim()
+                  : missingTimeItem
+                  ? `When should I remind you about "${missingTimeItem.title}"?`
+                  : undefined;
               nextDraft = {
                 rawTranscript: data.rawTranscript || `Photo: ${image.fileName}`,
                 cleanedTranscript: data.cleanedTranscript || `Notes from ${image.fileName}`,
-                dotNote: data.dotNote || 'I read this from your photo',
-                items: data.items,
+                dotNote:
+                  data.dotNote ||
+                  (clarificationQuestion
+                    ? 'Pick a time or choose anytime today'
+                    : 'I read this from your photo'),
+                clarificationQuestion,
+                items: refinedItems,
                 source: 'gemini',
                 targetContext,
               };
@@ -2078,6 +2120,21 @@ export default function App() {
       setDotDraftState(nextDraft);
       setActiveTab(targetContext === 'brain_dump' ? 'brain-dump' : 'capture');
       playSound('saved');
+
+      const prefs = stateRef.current.preferences;
+      if (!prefs.dotVoiceMuted) {
+        const spokenPhotoPrompt = buildCaptureDraftSpokenText(nextDraft, now);
+        if (spokenPhotoPrompt) {
+          const navOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : isOnline;
+          void speakAsDot(spokenPhotoPrompt, {
+            gender: prefs.dotVoiceGender ?? 'female',
+            tone: prefs.dotTone ?? 'gentle',
+            muted: false,
+            volume: typeof prefs.soundVolume === 'number' ? prefs.soundVolume : 0.85,
+            isOnline: navOnline,
+          });
+        }
+      }
     },
     [isOnline, pendingImageDefaultDest, user]
   );
@@ -2177,6 +2234,7 @@ export default function App() {
             nowIso: new Date(now).toISOString(),
             localTimeString: new Date(now).toString(),
             timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+            ianaTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             isGratitude: false,
             allowGratitude: Boolean(stateRef.current.preferences.aiAllowGratitude),
           }),
@@ -2264,6 +2322,21 @@ export default function App() {
 
     playSound('pop');
     setDotDraftState(draftState);
+
+    const prefs = stateRef.current.preferences;
+    if (!prefs.dotVoiceMuted) {
+      const spokenDraftPrompt = buildCaptureDraftSpokenText(draftState, now);
+      if (spokenDraftPrompt) {
+        const navOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : isOnline;
+        void speakAsDot(spokenDraftPrompt, {
+          gender: prefs.dotVoiceGender ?? 'female',
+          tone: prefs.dotTone ?? 'gentle',
+          muted: false,
+          volume: typeof prefs.soundVolume === 'number' ? prefs.soundVolume : 0.85,
+          isOnline: navOnline,
+        });
+      }
+    }
   };
 
   const handleUpdateDotCleanedTranscript = (nextText: string) => {
@@ -2285,9 +2358,87 @@ export default function App() {
   };
 
   const handleApplyDotClarificationOption = (option: string) => {
+    const now = Date.now();
     setDotDraftState((prev) => {
       if (!prev) return null;
       const optTrim = option.trim();
+
+      if (/^keep\s+anytime\s+today$/i.test(optTrim)) {
+        playSound('pop');
+        return {
+          ...prev,
+          dotNote: 'Set for anytime today',
+          clarificationQuestion: undefined,
+          suggestedOptions: undefined,
+          items: prev.items.map((it) =>
+            it.needsTimeClarification
+              ? {
+                  ...it,
+                  destination: 'today',
+                  todayMode: 'anytime',
+                  hasExplicitDateTime: false,
+                  needsTimeClarification: false,
+                  anytimeAccepted: true,
+                  reminderMode: 'daily_until_done',
+                  uncertainReason: undefined,
+                }
+              : it
+          ),
+        };
+      }
+
+      let explicitPickedMs: number | null = null;
+      let explicitRelMin: number | null = null;
+      if (optTrim.startsWith('exact:')) {
+        const ms = Number(optTrim.slice(6));
+        if (Number.isFinite(ms)) {
+          explicitPickedMs = ms;
+        }
+      } else if (prev.items.some((it) => it.needsTimeClarification)) {
+        const det = parseDeterministicTime(optTrim, now);
+        if (det.dueAtMs !== null) {
+          explicitPickedMs = det.dueAtMs;
+          explicitRelMin = det.relativeMinutes;
+        }
+      }
+
+      if (explicitPickedMs !== null) {
+        playSound('pop');
+        const targetMs = explicitPickedMs;
+        const targetIso = new Date(targetMs).toISOString();
+        const nextItems = prev.items.map((it) => {
+          if (!it.needsTimeClarification) return it;
+          const nextFreq =
+            explicitRelMin !== null && explicitRelMin >= 1 && explicitRelMin < 30
+              ? explicitRelMin
+              : it.repeatFrequencyMinutes ?? 30;
+          return {
+            ...it,
+            destination: 'today' as const,
+            classification: it.classification ?? ('reminder' as const),
+            todayMode: 'before_time' as const,
+            dueAtMs: targetMs,
+            dueAtIso: targetIso,
+            triggerAtMs: targetMs,
+            deadlineAtMs: targetMs,
+            triggerMode: 'exact' as const,
+            hasExplicitDateTime: true,
+            needsTimeClarification: false,
+            anytimeAccepted: false,
+            repeatFrequencyMinutes: nextFreq,
+            reminderMode: 'keep_nudging' as const,
+            uncertainReason: undefined,
+          };
+        });
+        return {
+          ...prev,
+          dotNote: 'Got it — updated time',
+          clarificationQuestion: undefined,
+          suggestedOptions: undefined,
+          items: nextItems,
+        };
+      }
+
       let updatedText = prev.cleanedTranscript;
       if (/\b(?:AM|PM)\b/i.test(optTrim)) {
         updatedText = updatedText.replace(
@@ -2300,7 +2451,7 @@ export default function App() {
           optTrim
         );
       }
-      const reparsed = interpretCaptureOffline(updatedText, Date.now());
+      const reparsed = interpretCaptureOffline(updatedText, now);
       playSound('pop');
       return {
         rawTranscript: prev.rawTranscript,
@@ -4252,7 +4403,7 @@ export default function App() {
               <div className="flex items-center gap-2.5 min-w-0">
                 <MascotAvatar mood="idle" tone="blue-on-white" className="w-10 h-10 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">Ask Dot</p>
+                  <p className="text-sm font-black text-slate-900 dark:text-slate-100">Ask Grow AI</p>
                   <p className="text-xs font-semibold text-slate-600 dark:text-slate-400 truncate">
                     Chat, draft, or solve a photo
                   </p>

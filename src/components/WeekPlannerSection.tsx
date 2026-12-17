@@ -416,7 +416,7 @@ export const WeekPlannerSection: React.FC<WeekPlannerSectionProps> = ({
 
         {weekScopedReminders.length === 0 ? (
           <p className="rounded-[14px] bg-[#F4F8FF] dark:bg-[#192642] border-2 border-dashed border-[#DCE6F8] dark:border-[#2A3E66] px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            Speak or type something like “Reach out to 2 people this week” on Home and Dot will place it here.
+            Speak or type something like “Reach out to 2 people this week” on Home and Grow AI will place it here.
           </p>
         ) : (
           <ul className="space-y-2.5">

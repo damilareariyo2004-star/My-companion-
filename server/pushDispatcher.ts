@@ -367,8 +367,53 @@ export class PushDispatcher {
       }
 
       if (rem.todayMode === 'before_time') {
-        const freqMin = Math.max(5, Math.min(1440, rem.repeatFrequencyMinutes ?? 30));
+        const freqMin = Math.max(1, Math.min(1440, rem.repeatFrequencyMinutes ?? 30));
         const freqMs = freqMin * 60_000;
+        const isAdvanceMode = rem.triggerMode === 'advance' || rem.triggerMode === 'before_deadline';
+
+        if (!isAdvanceMode) {
+          // Exact time reminder (e.g., "in 3 minutes", "at 4:41 PM"): fire cleanly at dueAtMs
+          if (nowMs >= rem.dueAtMs && nowMs - rem.dueAtMs < 12 * 3_600_000) {
+            const firstWindowMs = Math.max(60_000, Math.min(freqMs, DELIVERY_GRACE_MS));
+            if (nowMs - rem.dueAtMs < DELIVERY_GRACE_MS && nowMs - rem.dueAtMs < firstWindowMs) {
+              const exactKey = `before-exact:${rem.id}:${rem.dueAtMs}`;
+              await tryDispatchKey(exactKey, {
+                kind: 'reminder',
+                id: rem.id,
+                title: `Reminder: ${rem.title}`,
+                body: rem.notes || 'Scheduled reminder time reached. Tap Done or Snooze.',
+                tag: `rem-${rem.id}`,
+                renotify: true,
+                actions: [
+                  { action: 'done', title: 'Done' },
+                  { action: 'snooze', title: 'Snooze' },
+                ],
+              });
+            } else if ((rem.reminderMode ?? 'keep_nudging') === 'keep_nudging' && nowMs > rem.dueAtMs) {
+              const overdueBase =
+                rem.snoozedUntilMs && rem.snoozedUntilMs > rem.dueAtMs ? rem.snoozedUntilMs : rem.dueAtMs;
+              const step = Math.floor((nowMs - overdueBase) / freqMs);
+              if (step >= 1) {
+                const key = `before-over:${rem.id}:${overdueBase}:step:${step}`;
+                const overdueMin = Math.max(1, Math.floor((nowMs - rem.dueAtMs) / 60_000));
+                await tryDispatchKey(key, {
+                  kind: 'overdue',
+                  id: rem.id,
+                  title: `Overdue (${overdueMin} min): ${rem.title}`,
+                  body: `Nudging every ${freqMin} min until Done or Snooze.`,
+                  tag: `before-over-${rem.id}`,
+                  renotify: true,
+                  actions: [
+                    { action: 'done', title: 'Done' },
+                    { action: 'snooze', title: 'Snooze' },
+                  ],
+                });
+              }
+            }
+          }
+          continue;
+        }
+
         if (nowMs > rem.dueAtMs && nowMs - rem.dueAtMs < 12 * 3_600_000) {
           const overdueBase =
             rem.snoozedUntilMs && rem.snoozedUntilMs > rem.dueAtMs ? rem.snoozedUntilMs : rem.dueAtMs;

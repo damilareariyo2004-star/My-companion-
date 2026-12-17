@@ -10,7 +10,7 @@ export interface ScheduledReminderPayload {
   dueAtMs: number;
   triggerAtMs?: number;
   deadlineAtMs?: number;
-  triggerMode?: 'exact' | 'before_deadline' | 'window_summary';
+  triggerMode?: 'exact' | 'advance' | 'before_deadline' | 'window_summary';
   notified?: boolean;
   snoozedUntilMs?: number;
   status: string;

@@ -262,6 +262,8 @@ export interface DotCandidateItem {
   dueAtMs: number;
   dueAtIso: string;
   hasExplicitDateTime?: boolean;
+  needsTimeClarification?: boolean;
+  anytimeAccepted?: boolean;
   triggerAtMs?: number;
   deadlineAtMs?: number;
   triggerMode?: TriggerMode;

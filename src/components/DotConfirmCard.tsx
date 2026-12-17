@@ -112,13 +112,16 @@ export function DotConfirmCard({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showYouSaid, setShowYouSaid] = useState(false);
   const [isEditingCleaned, setIsEditingCleaned] = useState(false);
+  const [showCustomTimeInput, setShowCustomTimeInput] = useState(false);
   const [customLeadInput, setCustomLeadInput] = useState<string>('');
   const cleanedInputRef = useRef<HTMLTextAreaElement | null>(null);
   const selectedCount = items.filter((it) => it.selected).length;
+  const missingTimeItem = items.find((it) => it.needsTimeClarification);
 
   useEffect(() => {
     setShowYouSaid(false);
     setIsEditingCleaned(false);
+    setShowCustomTimeInput(false);
     setEditingId(null);
   }, [rawTranscript]);
 
@@ -143,7 +146,7 @@ export function DotConfirmCard({
         <div className="flex items-center gap-3 min-w-0">
           <MascotAvatar mood={hasQuestion ? 'idle' : 'bouncing'} tone="blue-on-white" className="w-11 h-11" />
           <div className="min-w-0">
-            <h2 className="text-base font-black text-slate-900 dark:text-slate-100 leading-tight">Dot</h2>
+            <h2 className="text-base font-black text-slate-900 dark:text-slate-100 leading-tight">Grow AI</h2>
             <p className="text-xs sm:text-sm font-extrabold text-[#1D4ED8] dark:text-[#93C5FD] mt-0.5 break-words">
               {headerSubline}
             </p>
@@ -199,7 +202,7 @@ export function DotConfirmCard({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8] dark:text-[#93C5FD]">
-            Dot&apos;s version
+            Grow AI&apos;s version
           </span>
           <button
             type="button"
@@ -229,7 +232,7 @@ export function DotConfirmCard({
             maxLength={500}
             value={cleanedTranscript}
             onChange={(e) => onUpdateCleanedTranscript(e.target.value)}
-            aria-label="Edit Dot's cleaned version"
+            aria-label="Edit Grow AI's cleaned version"
             className="companion-input w-full px-3 py-2 text-sm font-bold"
           />
         ) : (
@@ -253,7 +256,7 @@ export function DotConfirmCard({
             <HelpCircle className="w-4 h-4 text-[#C2410C] dark:text-[#FDBA74] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-0.5">
               <p className="text-[11px] font-black uppercase tracking-wider text-[#C2410C] dark:text-[#FDBA74]">
-                Quick check from Dot
+                Quick check from Grow AI
               </p>
               <p className="text-sm font-extrabold text-slate-900 dark:text-slate-100">{clarificationQuestion}</p>
             </div>
@@ -270,6 +273,53 @@ export function DotConfirmCard({
                   {opt}
                 </button>
               ))}
+            </div>
+          )}
+          {missingTimeItem && onApplyClarificationOption && (
+            <div className="space-y-2 pt-0.5" data-testid="dot-missing-time-actions">
+              <div className="flex flex-wrap gap-2">
+                {['In 15 min', 'In 1 hour', 'Today 5:00 PM', 'Tomorrow 9:00 AM'].map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => onApplyClarificationOption(opt)}
+                    className="min-h-[44px] px-3 rounded-xl border-2 border-[#FDBA74] dark:border-[#7C2D12] bg-white dark:bg-[#192642] text-xs font-black text-[#C2410C] dark:text-[#FDBA74] hover:bg-[#FFEDD5] dark:hover:bg-[#3A2014] transition"
+                  >
+                    {opt}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowCustomTimeInput((v) => !v)}
+                  className="min-h-[44px] px-3 rounded-xl border-2 border-[#FDBA74] dark:border-[#7C2D12] bg-white dark:bg-[#192642] text-xs font-black text-[#1D4ED8] dark:text-[#93C5FD] hover:bg-[#EFF6FF] dark:hover:bg-[#1E325C] transition"
+                >
+                  Pick exact time...
+                </button>
+                <button
+                  type="button"
+                  data-testid="dot-keep-anytime-today"
+                  onClick={() => onApplyClarificationOption('Keep anytime today')}
+                  className="min-h-[44px] px-3 rounded-xl border-2 border-[#DCE6F8] dark:border-[#2A3E66] bg-[#EFF6FF] dark:bg-[#1E325C] text-xs font-black text-[#1E3A8A] dark:text-[#BFDBFE] hover:bg-[#DBEAFE] dark:hover:bg-[#253D6E] transition"
+                >
+                  Keep anytime today
+                </button>
+              </div>
+              {showCustomTimeInput && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="datetime-local"
+                    aria-label="Pick exact reminder date and time"
+                    value={toDateTimeLocalValue(missingTimeItem.dueAtMs)}
+                    onChange={(e) => {
+                      const ms = new Date(e.target.value).getTime();
+                      if (Number.isFinite(ms)) {
+                        onApplyClarificationOption(`exact:${ms}`);
+                      }
+                    }}
+                    className="companion-input min-h-[44px] px-3 py-2 text-xs font-bold"
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -353,15 +403,26 @@ export function DotConfirmCard({
                       )}
 
                       {item.destination === 'today' && todayMode === 'before_time' && (
-                        <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8] dark:text-[#93C5FD]">
-                          Before {formatClockTime(item.dueAtMs)} · every{' '}
-                          {item.repeatFrequencyMinutes ?? 30} min
+                        <span
+                          data-testid={`dot-item-exact-time-${item.tempId}`}
+                          className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-[#1D4ED8] dark:text-[#93C5FD]"
+                        >
+                          {item.triggerMode === 'advance' &&
+                          typeof item.triggerAtMs === 'number' &&
+                          item.triggerAtMs < item.dueAtMs
+                            ? `Alert ${formatExactTime(item.triggerAtMs)} · before ${formatClockTime(item.dueAtMs)}`
+                            : formatExactTime(item.dueAtMs)}
+                          {/\bevery\b/i.test(rawTranscript) && item.repeatFrequencyMinutes
+                            ? ` · every ${item.repeatFrequencyMinutes}m`
+                            : ''}
                         </span>
                       )}
 
                       {item.destination === 'today' && todayMode === 'anytime' && (
                         <span className="rounded-lg bg-white dark:bg-[#131D33] border border-[#DCE6F8] dark:border-[#2A3E66] px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                          Anytime today · nudges 8a, 2p, 7p
+                          {item.needsTimeClarification
+                            ? 'Time needed · or keep anytime today'
+                            : 'Anytime today · nudges 8a, 2p, 7p'}
                         </span>
                       )}
 
@@ -651,12 +712,12 @@ export function DotConfirmCard({
                               <span>Custom min</span>
                               <input
                                 type="number"
-                                min={5}
+                                min={1}
                                 max={1440}
                                 value={item.repeatFrequencyMinutes ?? 30}
                                 onChange={(e) => {
                                   const mins = Math.max(
-                                    5,
+                                    1,
                                     Math.min(1440, Number(e.target.value) || 30)
                                   );
                                   onUpdateItem(item.tempId, { repeatFrequencyMinutes: mins });
